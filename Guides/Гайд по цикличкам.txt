@@ -128,7 +128,39 @@ end
 	</game_task>
 	
 
+\gamedata\config\text\rus\stable_task_manager.xml
+
+	<string id="tm_my_has_no_job">
+		<text>На данный момент ничего нет.</text>
+	</string>
+	<string id="tm_my_job_ask">
+		<text>Насчёт какого задания ты хочешь поговорить?</text>
+	</string>
+	<string id="tm_my_job_what">
+		<text>И что там с заданием?</text>
+	</string>
+	<string id="tm_my_list_job">
+		<text>Есть кое-что:</text>
+	</string>
+	<string id="tm_my_job_complete">
+		<text>Задание выполнено... а вот и гонорар!</text>
+	</string>
+	
+Пример квеста:
+
+	<string id="my_kill_stalker">
+		<text>Убить сталкера мастера.</text>
+	</string>
+	<string id="my_kill_stalker_descr">
+		<text>За убийство каждого мастера, наемник готов хорошо платить. Чем меньше мастеров, тем легче наемникам.</text>
+	</string>
+	<string id="my_kill_stalker_text">
+		<text>Мы не заинтересованы в том, чтобы в Зоне бродили ходячие танки: вооруженные до зубов сталкеры в экзосклетах. Работа от этого становится только сложнее и опаснее. И чем их меньше - тем нам лучше. Убьешь одного такого - получить награду.</text>
+	</string>		
+
+
 \gamedata\config\misc\task_manager.ltx
+в [list]
 
 ;----------My--------------------------------------------------
 my_find_artefact_1
@@ -156,8 +188,8 @@ prior = 1
 [my_find_item_1]
 type = find_item
 community = actor
-text = ecolog_find_item_1_text
-description = ecolog_find_item_2_descr
+text = my_find_item_1_text
+description = my_find_item_1_descr
 parent = my
 target = wpn_fort_m1
 reward_reputation = +30
@@ -226,21 +258,3 @@ reward_rank = 5
 time = 86400
 reward_item = ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart
 prior = 2
-
-\gamedata\config\text\rus\stable_task_manager.xml
-
-	<string id="tm_my_has_no_job">
-		<text>На данный момент ничего нет.</text>
-	</string>
-	<string id="tm_my_job_ask">
-		<text>Насчёт какого задания ты хочешь поговорить?</text>
-	</string>
-	<string id="tm_my_job_what">
-		<text>И что там с заданием?</text>
-	</string>
-	<string id="tm_my_list_job">
-		<text>Есть кое-что:</text>
-	</string>
-	<string id="tm_my_job_complete">
-		<text>Задание выполнено... а вот и гонорар!</text>
-	</string>
