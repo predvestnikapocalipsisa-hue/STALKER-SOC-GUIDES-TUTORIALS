@@ -160,6 +160,7 @@
                 <li><a href="#func_spawn_on_point">spawn_on_point <span class="toc-desc">Спавн по расположению точки пути</span></a></li>
                 <li><a href="#func_spawn_on_death">spawn_on_death <span class="toc-desc">Спавн трупа</span></a></li>
                 <li><a href="#func_spawn_on_death_ogsr">spawn_on_death_ogsr <span class="toc-desc">ОГСР спавн трупа/установка здоровья</span></a></li>
+                <li><a href="#func_spawn_for_task">spawn_for_task <span class="toc-desc">Спавн предмета, на который можно выдать цикличный квест</span></a></li>
             </ul>
 
             <div class="toc-category">4. Инвентарь и предметы</div>
@@ -250,7 +251,7 @@
             <div class="toc-category">10. Квесты, тайники и утилиты</div>
             <ul>
                 <li><a href="#treasure_manager">treasure_manager <span class="toc-desc">Выдача тайника / всех тайников</span></a></li>
-                <li><a href="#level_tasks">level_tasks <span class="toc-desc">Завершить/провалить/пропустить квест</span></a></li>
+                <li><a href="#level_tasks">level_tasks <span class="toc-desc">Выдать\Завершить/провалить/пропустить квест</span></a></li>
                 <li><a href="#func_create_point">create_point / remove_point <span class="toc-desc">Создать/удалить вейпоинт</span></a></li>
                 <li><a href="#func_spawn_npc_with_custom_data">spawn_npc_with_custom_data <span class="toc-desc">ОГСР: Заспавнить НПС и задать логику</span></a></li>
                 <li><a href="#excluded_npc_ids">excluded_npc_ids <span class="toc-desc">Табличка исключений для проверки НПС</span></a></li>
@@ -464,6 +465,13 @@ end</code></pre>
     <pre><code class="language-lua">function spawn_on_death_ogsr()
     local sobj = alife():create("boar_weak",vector():set(-152.0,-18.0,-144.3),98126,45)
     sobj:set_health(0)
+end</code></pre>
+
+    <h3 id="func_spawn_for_task">spawn_for_task</h3>
+    <p class="desc-text">Спавн предмета, на который можно выдать цикличный квест.</p>
+    <pre><code class="language-lua">function spawn_for_task()
+    local sobj = alife():create("quest_case_01",vector():set(-152.0,-18.0,-144.3),98126,45)
+    task_manager.get_random_task():register_target(sobj)
 end</code></pre>
 
     <h2 id="inventory">4. Инвентарь и предметы</h2>
@@ -1093,10 +1101,17 @@ on_info = %=run_postprocess(agr_u_fade)%</code></pre>
 treasure_manager.get_treasure_manager():check()</code></pre>
 
     <h3 id="level_tasks">level_tasks</h3>
-    <p class="desc-text">Завершить\провалить\пропустить квест. 0 - номер обжектива, можно подзадание вырубать.</p>
+    <p class="desc-text">Выдать\Завершить\провалить\пропустить квест. 0 - номер обжектива, можно подзадание вырубать.</p>
     <pre><code class="language-lua">level_tasks.set_task_state (task.completed, "mil_courier_job", 0)
 level_tasks.set_task_state (task.fail, "mil_courier_job", 0)
-level_tasks.set_task_state (task.skipped, "mil_courier_job", 0) -- OGSR</code></pre>
+level_tasks.set_task_state (task.skipped, "mil_courier_job", 0) -- OGSR
+
+Способ выдачи квестов скриптом, как в цикличках:
+local new_task = CGameTask()
+new_task:load("gar_car_graveyard_quest") -- задание "Предложить помощь Бесу"
+db.actor:give_task(new_task, 3600*1000, true)
+
+но тут ограничение по времени не обойти, так как в 32-х разрядное целое влазит миллисекунд примерно на месяц. Соответственно - это и будет максимально возможным временем для задания.</code></pre>
 
     <h3 id="func_create_point">create_point / remove_point</h3>
     <p class="desc-text">Создать вейпоинт, подробности смотреть на вики ОГСР, точки нужно удалять вместе с актором.</p>
