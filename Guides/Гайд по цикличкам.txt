@@ -1,9 +1,9 @@
 -- -*- mode: lua; coding: windows-1251-dos -*-
-D:\X-Ray SDK\level_editor\gamedata\config\game_story_ids.ltx
+\gamedata\config\game_story_ids.ltx
 
   041			= "Vill_npc"
   
-D:\X-Ray SDK\level_editor\gamedata\config\gameplay\dialogs.xml
+\gamedata\config\gameplay\dialogs.xml
 
     <dialog id="tm_my_dialog" priority="-1">
 		<init_func>task_manager.init_my_task_dialog</init_func>
@@ -13,14 +13,14 @@ D:\X-Ray SDK\level_editor\gamedata\config\gameplay\dialogs.xml
 		<precondition>task_manager.has_active_vendor_task</precondition>
     </dialog>  
 	
-D:\X-Ray SDK\level_editor\gamedata\config\gameplay\character_desc_escape.xml
+\gamedata\config\gameplay\character_desc_escape.xml
 
 добавим нпс диалоги
 
 		<actor_dialog>tm_my_dialog</actor_dialog>
 		<actor_dialog>tm_my_reward</actor_dialog>	
 	
-D:\X-Ray SDK\level_editor\gamedata\scripts\task_manager.script
+\gamedata\scripts\task_manager.script
 
 local parent_by_story = {
 	[041] = "my",
@@ -36,7 +36,35 @@ function init_my_reward_dialog(dlg)
 	get_random_task():init_reward_dialog(dlg, "my")
 end
 
-D:\X-Ray SDK\level_editor\gamedata\config\gameplay\game_tasks_by_vendor.xml
+
+\gamedata\config\gameplay\storyline_info_taskmanager.xml
+
+<article id="my_eliminate_camp_1_descr" name="eliminate_lager"  article_type="task">
+        <text>my_eliminate_camp_1_descr</text>
+</article>
+
+<article id="my_find_artefact_1_descr" name="artefact" article_type="task">
+        <text>my_find_artefact_1_descr</text>
+</article>
+
+<article id="my_kill_stalker_1_descr" name="kill_stalker" article_type="task">
+        <text>my_kill_stalker_1_descr</text>
+</article>
+
+<article id="my_find_item_1_descr" name="find_item" article_type="task">
+        <text>my_find_item_1_descr</text>
+</article>
+
+<article id="my_monster_part_1_descr" name="monster_part" article_type="task">
+        <text>my_monster_part_1_descr</text>
+</article>
+
+<article id="my_defend_camp_1_descr" name="defend_lager" article_type="task">
+        <text>my_defend_camp_1_descr</text>
+</article>
+
+
+\gamedata\config\gameplay\game_tasks_by_vendor.xml
 
 	<!-- my -->
 	<game_task id="eliminate_lager_my">
@@ -98,8 +126,9 @@ D:\X-Ray SDK\level_editor\gamedata\config\gameplay\game_tasks_by_vendor.xml
 			<function_fail>task_manager.task_fail</function_fail>
 		</objective>
 	</game_task>
+	
 
-D:\X-Ray SDK\level_editor\gamedata\config\misc\task_manager.ltx
+\gamedata\config\misc\task_manager.ltx
 
 ;----------My--------------------------------------------------
 my_find_artefact_1
@@ -112,8 +141,8 @@ my_monster_part_1
 [my_find_artefact_1]
 type = artefact
 community = actor
-text = tm_find_artefact_1_text
-description = tm_find_artefact_1_descr
+text = my_find_artefact_1_text
+description = my_find_artefact_1_descr
 parent = my
 target = af_medusa
 reward_money = 1500
@@ -142,8 +171,8 @@ prior = 1
 type = kill_stalker
 community = actor
 ;init_condition = {=actor_on_level(l02_garbage)}
-text = tm_kill_stalker_1_text
-description = tm_kill_stalker_1_descr
+text = my_kill_stalker_1_text
+description = my_kill_stalker_1_descr
 parent = my
 target = gar_bandit_leader
 reward_money = 3000
@@ -157,8 +186,8 @@ time = 86400
 type = eliminate_lager
 community = actor
 ;init_condition = {=actor_on_level(l02_garbage) +agroprom_military_case_have}
-text = tm_eliminate_camp_1_text
-description = tm_eliminate_camp_1_descr
+text = my_eliminate_camp_1_text
+description = my_eliminate_camp_1_descr
 parent = my
 target = esc_lager
 reward_money = 1500
@@ -172,8 +201,8 @@ time = 86400
 type = defend_lager
 community = actor
 ;init_condition = {=actor_on_level(l04_darkvalley) =gulag_state(val_smart_bandit_2:1)}
-text = tm_defend_camp_1_text
-description = tm_defend_camp_1_descr
+text = my_defend_camp_1_text
+description = my_defend_camp_1_descr
 parent = my
 target = gar_bandit_stroyka;val_smart_bandit_3
 reward_money = 5000
@@ -187,8 +216,8 @@ time = 86400
 type = monster_part
 community = actor
 ;condlist = {+agroprom_military_case_have}
-text = tm_monster_part_1_text
-description = tm_monster_part_1_descr
+text = my_monster_part_1_text
+description = my_monster_part_1_descr
 parent = my
 target = mutant_krovosos_jaw
 reward_money = 3000
@@ -198,7 +227,7 @@ time = 86400
 reward_item = ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart
 prior = 2
 
-D:\X-Ray SDK\level_editor\gamedata\config\text\rus\stable_task_manager.xml
+\gamedata\config\text\rus\stable_task_manager.xml
 
 	<string id="tm_my_has_no_job">
 		<text>На данный момент ничего нет.</text>
