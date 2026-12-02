@@ -1,0 +1,153 @@
+-- -*- mode: lua; coding: windows-1251-dos -*-
+Список предметов без метки на карте
+
+Штатный find_item умеет только одно:
+найти один конкретный предмет, который физически лежит в мире, и показать его метку на карте. Если предмета в мире нет — квест недоступен.
+
+Доработка добавляет второй режим: 
+список предметов с количеством, проверка по инвентарю, без метки, и квест доступен всегда — игрок добывает вещи сам, где угодно. 
+
+Оба режима живут одновременно: есть строка items — работаем по списку, нет — старое поведение по target. Старые квесты не ломаются.
+
+База: инструкция рассчитана на task_manager с уже внедрённой выдачей квестов от любого NPC (гайд по рандомному квестодателю с vendor_id). 
+Но режим items прекрасно работает и на штатных вендорах — тогда просто пропускайте упоминания vendor_id.
+
+1. __init: читаем список
+Сразу после блока чтения target:
+if self.task_ini:line_exist(id, "items") then
+    curr_task_info.items = parse_key_value(self.task_ini:r_string(id, "items"))
+end
+Формат строки — пары через запятую, как у reward_relation: секция, количество, секция, количество
+
+2. Четыре хелпера в класс
+function CRandomTask:count_items()
+    local t = {}
+    if not db.actor then return t end
+    db.actor:iterate_inventory(function(owner, obj)
+        if obj and obj.section then
+            local s = obj:section()
+            t[s] = (t[s] or 0) + 1
+        end
+    end)
+    return t
+end
+
+function CRandomTask:has_all_items(items)
+    if not items or next(items) == nil then return false end
+    local have = self:count_items()
+    for sec, cnt in pairs(items) do
+        if (have[sec] or 0) < (tonumber(cnt) or 1) then return false end
+    end
+    return true
+end
+
+function CRandomTask:take_items(items, victim)
+    if not items or not victim or not db.actor then return end
+    local need, ids = {}, {}
+    for sec, cnt in pairs(items) do need[sec] = tonumber(cnt) or 1 end
+
+    db.actor:iterate_inventory(function(owner, obj)
+        if obj and obj.section then
+            local s = obj:section()
+            if need[s] and need[s] > 0 then
+                need[s] = need[s] - 1
+                ids[#ids+1] = { id = obj:id(), sec = s }
+            end
+        end
+    end)
+
+    local notified = {}
+    for _, e in ipairs(ids) do
+        local item = level.object_by_id(e.id)
+        if item then
+            db.actor:transfer_item(item, victim)
+            if not notified[e.sec] then
+                notified[e.sec] = true
+                news_manager.relocate_item(db.actor, "out", e.sec)
+            end
+        end
+    end
+end
+
+function CRandomTask:reward_items_ready(ti)
+    if not db.actor then return false end
+    if ti.type == "find_item" then
+        if ti.items then return self:has_all_items(ti.items) end
+        return db.actor:object(ti.target) ~= nil
+    elseif ti.type == "artefact" or ti.type == "monster_part" then
+        return db.actor:object(ti.target) ~= nil
+    end
+    return true
+end
+
+3. check_task_props: обход регистрации целей
+В самое начало ветки find_item, до проверки target_objects:
+elseif self.task_info[task_id].type == "find_item" then
+    if self.task_info[task_id].items then
+        self.task_info[task_id].enabled_props = true
+        return
+    end
+    -- дальше старый код без изменений
+	
+Проверки на активный квест, кондлист и idle_time остаются выше — цикличность работает как раньше.
+4. action_give_task: без метки
+
+elseif task_desc.type == "find_item" then
+    if not task_desc.items then
+        objective:set_map_hint(task_desc.text)
+        objective:set_map_location("find_item_location")
+        objective:set_object_id(task_desc.selected_target)
+    end
+
+5. task_complete, внутри if p2 == 1
+
+elseif string.find(p1, "find_item") ~= nil then
+    local ok
+    if sel_task.items then
+        ok = self:has_all_items(sel_task.items)
+    else
+        ok = db.actor:object(sel_task.target) ~= nil
+    end
+    if ok then
+        self.task_info[self.active_task_by_type[p1]].status = "completed"
+        return true
+    end
+
+6. task_reward
+
+elseif task_desc.type == "find_item" then
+    if task_desc.items then
+        if not self:has_all_items(task_desc.items) then
+            can_finish = false
+        else
+            self:take_items(task_desc.items, npc)
+        end
+    elseif db.actor:object(task_desc.target) == nil then
+        can_finish = false
+    else
+        dialogs.relocate_item_section(npc, task_desc.target, "out")
+    end
+
+7. Прекондишен награды: проверка наличия предметов
+Это лечит дырку, которая есть в оригинале у всех предметов-квестов: выкинули вещь — статус остался completed, фраза «задание выполнено, вот гонорар» висит, жмёшь — ничего не происходит, и так до бесконечности.
+В have_completed_job добавьте к условию последнюю строку:
+
+local ti = self.task_info[v]
+if ti.parent == parent and ti.status == "completed"
+   and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id()))
+   and self:reward_items_ready(ti) then
+    return true
+end
+
+Строку с vendor_id оставляйте, если она у вас уже есть; если нет — просто уберите её.
+Теперь: выкинули вещи → фраза «сдать» пропала, осталась ветка «И что там с заданием?». Принесли обратно → фраза вернулась. Бонусом это чинит artefact и monster_part.
+8. active_task: оба статуса
+Обязательно к правке, иначе поймаете FATAL ERROR !phrase_dialog->m_PhraseVector.empty() — ветка диалога без доступных фраз.
+
+function CRandomTask:active_task(actor, npc, p1, p2, p3)
+    local ti = self.task_info[self.task_id_by_init_phrase_id[p3]]
+    if not ti then return false end
+    return ti.status == "selected" or ti.status == "completed"
+end
+
+Причина: после п.7 квест со статусом completed, но без предметов, перестаёт показываться в ветке «сдать» и уходит в ветку «что с заданием». А там прекондишен проверял только selected — список пустой, клик по фразе = вылет.	

@@ -37,6 +37,20 @@ function init_my_reward_dialog(dlg)
 end
 
 
+Фикс фразы «а вот и гонорар!», которя висит если был поднят предмет и подзадание засчиталось, но он даже если предмета нет в инвентаре
+
+ищем:
+function CRandomTask:active_task(actor, npc, p1, p2, p3)
+	return self.task_info[self.task_id_by_init_phrase_id[p3]].status == "selected"
+end
+
+замена:
+function CRandomTask:active_task(actor, npc, p1, p2, p3)
+    local ti = self.task_info[self.task_id_by_init_phrase_id[p3]]
+    if not ti then return false end
+    return ti.status == "selected" or ti.status == "completed"	
+end
+
 \gamedata\config\gameplay\storyline_info_taskmanager.xml
 
 <article id="my_eliminate_camp_1_descr" name="eliminate_lager"  article_type="task">
