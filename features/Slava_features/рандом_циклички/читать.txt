@@ -3,11 +3,11 @@
   
 \gamedata\config\gameplay\dialogs.xml
 
-    <dialog id="tm_nil_dialog" priority="-1">
-		<init_func>task_manager.init_nil_task_dialog</init_func>
+    <dialog id="tm_random_dialog" priority="-1">
+		<init_func>task_manager.init_random_task_dialog</init_func>
     </dialog>
-    <dialog id="tm_nil_reward" priority="0">
-		<init_func>task_manager.init_nil_reward_dialog</init_func>
+    <dialog id="tm_random_reward" priority="0">
+		<init_func>task_manager.init_random_reward_dialog</init_func>
 		<precondition>task_manager.has_active_vendor_task</precondition>
     </dialog>  
 	
@@ -15,8 +15,8 @@
 
 добавим нпс диалоги
 
-		<actor_dialog>tm_nil_dialog</actor_dialog>
-		<actor_dialog>tm_nil_reward</actor_dialog>
+		<actor_dialog>tm_random_dialog</actor_dialog>
+		<actor_dialog>tm_random_reward</actor_dialog>
 	
 \gamedata\scripts\task_manager.script
 
@@ -33,9 +33,9 @@ end
 Стало:
 else
     if utils.cfg_get_bool(self.task_ini, id, "universal", nil, false, false) then
-        curr_task_info.parent = "nil"        -- сюда только помеченные вручную
+        curr_task_info.parent = "random"
     else
-        curr_task_info.parent = "__system"   -- сюжет и служебные, в диалоги не лезут
+        curr_task_info.parent = "random"
     end
     curr_task_info.complex_type = curr_task_info.type
 end
@@ -44,9 +44,9 @@ end
 
 2. __init, в самый конец: гарантия пустого пула
 
-self.task_id_by_parent["nil"] = self.task_id_by_parent["nil"] or {}
+self.task_id_by_parent["random"] = self.task_id_by_parent["random"] or {}
 
-Если ни один квест не помечен universal = true, ключа "nil" не существует, и любой pairs по нему — вылет.
+Если ни один квест не помечен universal = true, ключа "random" не существует, и любой pairs по нему — вылет.
 
 3. get_parent: убрать abort
 
@@ -61,54 +61,33 @@ end
 
 Стало:
 function CRandomTask:get_parent(npc)
-	if not npc then return "nil" end
+	if not npc then return "random" end
 	local sid = npc.story_id and npc:story_id()
-	return parent_by_story[sid] or "nil"   -- строка, не nil!
+	return parent_by_story[sid] or "random"
 end
 
-Возвращается именно строка "nil": настоящий nil убьёт все pairs ниже по коду.
+4–7. Три места: or {} против вылета на пустом пуле
 
-4. parent_can_task: защиты от пустого пула
-
-function CRandomTask:parent_can_task(actor, npc, p1, p2, p3)
-	if not npc then return false end
-	local parent = self:get_parent(npc)
-	local list = self.task_id_by_parent[parent]
-	if not list then return false end
-	local avail = false
-	self:task_avail(actor, npc, nil, nil, nil, "reset")
-	for k,v in pairs(list) do
-		local ti = self.task_info[v]
-		if ti and self:task_avail(actor, npc, nil, nil, ti.init_phrase_id, true) then
-			avail = true
-		end
-	end
-	return avail
-end
-
-
-5–7. Три места: or {} против вылета на пустом пуле
-
-Одинаковая правка в action_task_show, init_task_dialog и init_reward_dialog. Было:
-for k,v in pairs(self.task_id_by_parent[parent]) do
+Одинаковая правка в function CRandomTask:action_task_show, init_task_dialog и init_reward_dialog. Было:
+	for k,v in pairs(self.task_id_by_parent[parent]) do
 
 Стало:
-local list = self.task_id_by_parent[parent] or {}
-for k,v in pairs(list) do
+	local list = self.task_id_by_parent[parent] or {}
+	for k,v in pairs(list) do
 
 Ищите все три вхождения — пропустите одно, поймаете вылет по очереди.
 
-8. Две новые глобальные функции
+8. Две новые глобальные функции, внизу файла
 
-function init_nil_task_dialog(dlg)
-	get_random_task():init_task_dialog(dlg, "nil")
+function init_random_task_dialog(dlg)
+	get_random_task():init_task_dialog(dlg, "random")
 end
 
-function init_nil_reward_dialog(dlg)
-	get_random_task():init_reward_dialog(dlg, "nil")
+function init_random_reward_dialog(dlg)
+	get_random_task():init_reward_dialog(dlg, "random")
 end
 
-9. action_give_task: запись vendor_id и возвратная цель
+9. function CRandomTask:action_give_task(actor, npc, p1, p2): запись vendor_id и возвратная цель
 Сразу после:
 
 local task_desc = self.task_info[self.task_id_by_yes_phrase_id[p2]]
@@ -132,7 +111,6 @@ end
 	end
 	
 меняем на:	
-
 	if task_desc.need_return then
 		local ret_id = task_desc.vendor_id
 		if not ret_id then
@@ -147,96 +125,129 @@ end
 			objective:set_map_location("blue_location")
 			objective:set_object_id(ret_id)
 			task:add_objective(objective)
-		else
-			printf("task_manager: no vendor for task %s, return objective skipped", tostring(task_desc.name))
 		end
 	end
 	
-10. task_fail: проверка живости по id
+10. function CRandomTask:task_fail(p1, p2): проверка живости по id
 
-local parent_obj
-if sel_task.vendor_id then
-    parent_obj = alife():object(sel_task.vendor_id)
-else
-    local sid = story_by_parent[sel_task.parent]
-    parent_obj = sid and alife():story_object(sid)
-end
-if parent_obj == nil or (parent_obj.alive ~= nil and not parent_obj:alive()) then
-    -- дальше как было: status = "failed"
+было:
+		local parent = alife():story_object(story_by_parent[sel_task.parent])
+		if parent == nil or (parent.alive ~= nil and not parent:alive()) then
+		
+стало:		
+		local parent_obj
+		if sel_task.vendor_id then
+			parent_obj = alife():object(sel_task.vendor_id)
+		else
+			local sid = story_by_parent[sel_task.parent]
+			parent_obj = sid and alife():story_object(sid)
+		end
+		if parent_obj == nil or (parent_obj.alive ~= nil and not parent_obj:alive()) then
 
-11. save/load: обязательно
+11. function CRandomTask:save/load: обязательно
 В save, сразу после selected_target:
 
+После:
 p:w_u32(v.selected_target or -1)
+
+Вставляем:
 p:w_u32(v.vendor_id or -1)
+
+Перед этим:
 utils.w_CTime(p, v.last_task_time)	
 
 В load, строго в том же порядке:
 
+После:
 local selected_target = p:r_u32()
 if selected_target ~= -1 then
     self.task_info[id].selected_target = selected_target
 end
+
+Вставляем:
 local vendor_id = p:r_u32()
 if vendor_id ~= -1 then
     self.task_info[id].vendor_id = vendor_id
 end
+
+Перед этим:
 self.task_info[id].last_task_time = utils.r_CTime(p)
 
 12. Сдача — только тому, кто выдал
-В task_reward:
+function CRandomTask:task_reward(npc, actor, p1, p2):
 
-local right_vendor = (task_desc.vendor_id == nil) or (npc and task_desc.vendor_id == npc:id())
-if task_desc.status == "completed" and task_desc.parent == parent and right_vendor then
+было:
+		if task_desc.status == "completed" and task_desc.parent == parent then
+		
+стало:		
+		local right_vendor = (task_desc.vendor_id == nil) or (npc and task_desc.vendor_id == npc:id())
+		if task_desc.status == "completed" and task_desc.parent == parent and right_vendor then
 
 13. Прекондишены диалога — синхронно с наградой
-active_parent_task — оба статуса:
+function CRandomTask:active_parent_task(actor, npc):
 
-local ti = self.task_info[v]
-if ti.parent == parent and (ti.status == "selected" or ti.status == "completed")
-   and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id())) then
-    return true
-end
+было:
+		if self.task_info[v].parent == parent and
+		  (self.task_info[v].status == "selected" or
+		   self.task_info[v].status == "completed")
+		then
+			return true
+		end		
 
-have_completed_job — только completed:
+стало:
+		local ti = self.task_info[v]
+		if ti.parent == parent and (ti.status == "selected" or ti.status == "completed")
+		   and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id())) then
+			return true
+		end
 
-local ti = self.task_info[v]
-if ti.parent == parent and ti.status == "completed"
-   and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id())) then
-    return true
-end
+function CRandomTask:have_completed_job(actor, npc):
+
+было:
+		if self.task_info[v].parent == parent and
+		   self.task_info[v].status == "completed"
+		then
+			return true
+		end	
+
+стало:
+		local ti = self.task_info[v]
+		if ti.parent == parent and ti.status == "completed"
+		   and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id())) then
+			return true
+		end
 
 \gamedata\config\gameplay\storyline_info_taskmanager.xml
 
-<article id="nil_eliminate_camp_1_descr" name="eliminate_lager"  article_type="task">
-        <text>nil_eliminate_camp_1_descr</text>
+<article id="random_eliminate_camp_1_descr" name="eliminate_lager"  article_type="task">
+        <text>random_eliminate_camp_1_descr</text>
 </article>
 
-<article id="nil_find_artefact_1_descr" name="artefact" article_type="task">
-        <text>nil_find_artefact_1_descr</text>
+<article id="random_find_artefact_1_descr" name="artefact" article_type="task">
+        <text>random_find_artefact_1_descr</text>
 </article>
 
-<article id="nil_kill_stalker_1_descr" name="kill_stalker" article_type="task">
-        <text>nil_kill_stalker_1_descr</text>
+<article id="random_kill_stalker_1_descr" name="kill_stalker" article_type="task">
+        <text>random_kill_stalker_1_descr</text>
 </article>
 
-<article id="nil_find_item_1_descr" name="find_item" article_type="task">
-        <text>nil_find_item_1_descr</text>
+<article id="random_find_item_1_descr" name="find_item" article_type="task">
+        <text>random_find_item_1_descr</text>
 </article>
 
-<article id="nil_monster_part_1_descr" name="monster_part" article_type="task">
-        <text>nil_monster_part_1_descr</text>
+<article id="random_monster_part_1_descr" name="monster_part" article_type="task">
+        <text>random_monster_part_1_descr</text>
 </article>
 
-<article id="nil_defend_camp_1_descr" name="defend_lager" article_type="task">
-        <text>nil_defend_camp_1_descr</text>
+<article id="random_defend_camp_1_descr" name="defend_lager" article_type="task">
+        <text>random_defend_camp_1_descr</text>
 </article>
 
 
 \gamedata\config\gameplay\game_tasks_by_vendor.xml
 
 	<!-- random -->
-	<game_task id="eliminate_lager_nil">
+	<game_task id="eliminate_lager_random">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
@@ -246,7 +257,7 @@ end
 		</objective>
 	</game_task>
 
-	<game_task id="defend_lager_nil">
+	<game_task id="defend_lager_random">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
@@ -256,7 +267,7 @@ end
 		</objective>
 	</game_task>
 
-	<game_task id="artefact_nil">
+	<game_task id="artefact_random">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
@@ -266,7 +277,7 @@ end
 		</objective>
 	</game_task>
 
-	<game_task id="kill_stalker_nil">
+	<game_task id="kill_stalker_random">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
@@ -276,7 +287,7 @@ end
 		</objective>
 	</game_task>
 
-	<game_task id="monster_part_nil">
+	<game_task id="monster_part_random">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
@@ -286,7 +297,7 @@ end
 		</objective>
 	</game_task>
 
-	<game_task id="find_item_nil">
+	<game_task id="find_item_random">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
@@ -299,31 +310,31 @@ end
 
 \gamedata\config\text\rus\stable_task_manager.xml
 
-	<string id="tm_nil_has_no_job">
+	<string id="tm_random_has_no_job">
 		<text>На данный момент ничего нет.</text>
 	</string>
-	<string id="tm_nil_job_ask">
+	<string id="tm_random_job_ask">
 		<text>Насчёт какого задания ты хочешь поговорить?</text>
 	</string>
-	<string id="tm_nil_job_what">
+	<string id="tm_random_job_what">
 		<text>И что там с заданием?</text>
 	</string>
-	<string id="tm_nil_list_job">
+	<string id="tm_random_list_job">
 		<text>Есть кое-что:</text>
 	</string>
-	<string id="tm_nil_job_complete">
+	<string id="tm_random_job_complete">
 		<text>Задание выполнено... а вот и гонорар!</text>
 	</string>
 	
 Пример квеста:
 
-	<string id="nil_kill_stalker_1">
+	<string id="random_kill_stalker_1">
 		<text>Убить сталкера мастера.</text>
 	</string>
-	<string id="nil_kill_stalker_1_descr">
+	<string id="random_kill_stalker_1_descr">
 		<text>За убийство каждого мастера, наемник готов хорошо платить. Чем меньше мастеров, тем легче наемникам.</text>
 	</string>
-	<string id="nil_kill_stalker_1_text">
+	<string id="random_kill_stalker_1_text">
 		<text>Мы не заинтересованы в том, чтобы в Зоне бродили ходячие танки: вооруженные до зубов сталкеры в экзосклетах. Работа от этого становится только сложнее и опаснее. И чем их меньше - тем нам лучше. Убьешь одного такого - получить награду.</text>
 	</string>		
 
@@ -336,18 +347,18 @@ end
 в [list]
 
 ;----------random--------------------------------------------------
-nil_find_artefact_1
-nil_find_item_1
-nil_eliminate_camp_1
-nil_kill_stalker_1
-nil_defend_camp_1
-nil_monster_part_1	
+random_find_artefact_1
+random_find_item_1
+random_eliminate_camp_1
+random_kill_stalker_1
+random_defend_camp_1
+random_monster_part_1	
 
-[nil_find_artefact_1]
+[random_find_artefact_1]
 type = artefact
 community = actor
-text = nil_find_artefact_1_text
-description = nil_find_artefact_1_descr
+text = random_find_artefact_1_text
+description = random_find_artefact_1_descr
 universal = true
 target = af_medusa
 reward_money = 1500
@@ -355,14 +366,13 @@ reward_reputation = +5
 reward_rank = 1
 reward_item = vodka
 time = 86400
-;idle_time = 84000
 prior = 1
 
-[nil_find_item_1]
+[random_find_item_1]
 type = find_item
 community = actor
-text = nil_find_item_1_text
-description = nil_find_item_1_descr
+text = random_find_item_1_text
+description = random_find_item_1_descr
 universal = true
 target = wpn_fort_m1
 reward_reputation = +30
@@ -372,12 +382,11 @@ reward_item = protection_outfit
 time = 86400
 prior = 1
 
-[nil_kill_stalker_1]
+[random_kill_stalker_1]
 type = kill_stalker
 community = actor
-;init_condition = {=actor_on_level(l02_garbage)}
-text = nil_kill_stalker_1_text
-description = nil_kill_stalker_1_descr
+text = random_kill_stalker_1_text
+description = random_kill_stalker_1_descr
 universal = true
 target = gar_bandit_leader
 reward_money = 3000
@@ -387,12 +396,11 @@ reward_item = wpn_ak74u, ammo_5.45x39_ap, ammo_5.45x39_ap, ammo_5.45x39_ap, ammo
 reward_rank = 6
 time = 86400
 
-[nil_eliminate_camp_1]
+[random_eliminate_camp_1]
 type = eliminate_lager
 community = actor
-;init_condition = {=actor_on_level(l02_garbage) +agroprom_military_case_have}
-text = nil_eliminate_camp_1_text
-description = nil_eliminate_camp_1_descr
+text = random_eliminate_camp_1_text
+description = random_eliminate_camp_1_descr
 universal = true
 target = esc_lager
 reward_money = 1500
@@ -402,14 +410,13 @@ reward_rank = 5
 reward_item = grenade_rgd5, grenade_rgd5
 time = 86400
 
-[nil_defend_camp_1]
+[random_defend_camp_1]
 type = defend_lager
 community = actor
-;init_condition = {=actor_on_level(l04_darkvalley) =gulag_state(val_smart_bandit_2:1)}
-text = nil_defend_camp_1_text
-description = nil_defend_camp_1_descr
+text = random_defend_camp_1_text
+description = random_defend_camp_1_descr
 universal = true
-target = gar_bandit_stroyka;val_smart_bandit_3
+target = gar_bandit_stroyka
 reward_money = 5000
 reward_reputation = +35
 reward_relation = dolg, 50
@@ -417,12 +424,11 @@ reward_rank = 10
 reward_item = af_fireball
 time = 86400
 
-[nil_monster_part_1]
+[random_monster_part_1]
 type = monster_part
 community = actor
-;condlist = {+agroprom_military_case_have}
-text = nil_monster_part_1_text
-description = nil_monster_part_1_descr
+text = random_monster_part_1_text
+description = random_monster_part_1_descr
 universal = true
 target = mutant_krovosos_jaw
 reward_money = 3000
