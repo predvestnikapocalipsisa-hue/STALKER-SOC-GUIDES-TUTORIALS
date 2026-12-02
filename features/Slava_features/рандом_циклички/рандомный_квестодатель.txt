@@ -1,5 +1,9 @@
--- -*- mode: lua; coding: windows-1251-dos -*-
+Квесты от любого NPC: адаптация task_manager.script
+  
+Штатный менеджер квестов ТЧ выдаёт задания только вендорам с story_id — любой другой сталкер ловит abort в get_parent. 
+Адаптация делает универсальный пул квестов для любого NPC
 
+⚠️ Фича меняет формат сейва (добавлено поле vendor_id). Старые сейвы не загрузятся корректно — нужна новая игра.  
   
 \gamedata\config\gameplay\dialogs.xml
 
@@ -437,3 +441,11 @@ reward_rank = 5
 time = 86400
 reward_item = ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart, ammo_12x76_dart
 prior = 2
+
+
+
+
+
+
+
+-- -*- mode: lua; coding: windows-1251-dos -*-
