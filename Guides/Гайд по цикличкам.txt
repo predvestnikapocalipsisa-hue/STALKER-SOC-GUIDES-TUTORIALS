@@ -37,8 +37,20 @@ function init_my_reward_dialog(dlg)
 end
 
 
-Фикс фразы «а вот и гонорар!», которя висит если был поднят предмет и подзадание засчиталось, но он даже если предмета нет в инвентаре
+\\\***ПО ЖЕЛАНИЮ***\\\
+Прекондишен награды: проверка наличия предметов
+Это лечит дырку, которая есть в оригинале у всех предметов-квестов: выкинули вещь — статус остался completed, фраза «задание выполнено, вот гонорар» висит, жмёшь — ничего не происходит, и так до бесконечности.
+В have_completed_job добавьте к условию последнюю строку:
 
+local ti = self.task_info[v]
+if ti.parent == parent and ti.status == "completed"
+   and self:reward_items_ready(ti) then
+    return true
+end
+
+Теперь: выкинули вещи → фраза «сдать» пропала, осталась ветка «И что там с заданием?». Принесли обратно → фраза вернулась. Бонусом это чинит artefact и monster_part.
+
+Обязательно к правке, иначе поймаете FATAL ERROR !phrase_dialog->m_PhraseVector.empty() — ветка диалога без доступных фраз.
 ищем:
 function CRandomTask:active_task(actor, npc, p1, p2, p3)
 	return self.task_info[self.task_id_by_init_phrase_id[p3]].status == "selected"
@@ -48,8 +60,23 @@ end
 function CRandomTask:active_task(actor, npc, p1, p2, p3)
     local ti = self.task_info[self.task_id_by_init_phrase_id[p3]]
     if not ti then return false end
-    return ti.status == "selected" or ti.status == "completed"	
+    return ti.status == "selected" or ti.status == "completed"
 end
+
+Причина: квест со статусом completed, но без предметов, перестаёт показываться в ветке «сдать» и уходит в ветку «что с заданием». А там прекондишен проверял только selected — список пустой, клик по фразе = вылет.	
+
+Добавить функцию:
+function CRandomTask:reward_items_ready(ti)
+    if not db.actor then return false end
+    if ti.type == "find_item" then
+        if ti.items then return self:has_all_items(ti.items) end
+        return db.actor:object(ti.target) ~= nil
+    elseif ti.type == "artefact" or ti.type == "monster_part" then
+        return db.actor:object(ti.target) ~= nil
+    end
+    return true
+end
+\\\***ПО ЖЕЛАНИЮ***\\\
 
 \gamedata\config\gameplay\storyline_info_taskmanager.xml
 
