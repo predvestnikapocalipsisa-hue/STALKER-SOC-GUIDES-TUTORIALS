@@ -1,5 +1,7 @@
 Инструкция для показанного в видео.
 
+Ниже будет способ удобнее.
+
 
 открыли файл \gamedata\scripts\gulag_general.script
 
@@ -95,23 +97,13 @@ esc_test_smart_trader_1_look
 	и профиль оформлен:
 	
 	<specific_character id="trader_default" team_default = "1">
-		<name>GENERATE_NAME_stalker</name>
-		<icon>ui_npc_u_stalker_neytral_hood_9</icon>
-		<map_icon x="1" y="0"></map_icon>
-		<bio>Опытный сталкер. Детальная информация отсутствует.</bio>
+
+		код
 
 		<class>trader_default</class>
-		<community>mad</community> <terrain_sect>stalker_terrain</terrain_sect>
-		
-		<rank>400</rank>
-		<reputation>0</reputation>
 
-		<snd_config>characters_voice\human_01\stalker\</snd_config>
-		<visual>actors\neytral\stalker_neytral_hood_9</visual>
-		<supplies>
-			[spawn] \n
-			wpn_pm \n
-		</supplies>
+		код
+
 	</specific_character>	
 	
 Делал с тем умыслом чтобы решить проблему с выбрасыванием оружия, можно по простому в \config\creatures\m_stalker.ltx найти эти параметры и сделать:
@@ -123,10 +115,10 @@ can_select_items                 = on
 	
 	
 
-Появился новый способ! Который позволяет через флаг в точке делать торговцев, работает на оригинальных точках walker и sleep
+Появился новый способ! Который позволяет через флаг в точке делать торговцев, работает на оригинальных точках walker и sleep и мб guard 
 
 Выглядеть в точках это будет так:
-То есть теперь нет нужны в новой цекции trader, теперь достаточно в имени точки пути указать:
+То есть теперь нет нужны в новой секции trader, теперь достаточно в имени точки пути указать:
 
 [esc_test_smart_walker_1_walk]
 points = p0
