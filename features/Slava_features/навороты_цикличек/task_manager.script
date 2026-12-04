@@ -119,8 +119,20 @@ function CRandomTask:__init()
 		curr_task_info.reward_money = utils.cfg_get_number(self.task_ini, id, "reward_money", nil, false)		
 	
 		if self.task_ini:line_exist(id, "community") then
-			curr_task_info.community = self.task_ini:r_string(id, "community")
+			local list = se_respawn.parse_names(self.task_ini:r_string(id, "community"))
+			curr_task_info.community = {}
+			for _, v in ipairs(list or {}) do
+				curr_task_info.community[v] = true
+			end
 		end		
+		
+		if self.task_ini:line_exist(id, "community_parent") then
+			local list = se_respawn.parse_names(self.task_ini:r_string(id, "community_parent"))
+			curr_task_info.community_parent = {}
+			for _, v in ipairs(list or {}) do
+				curr_task_info.community_parent[v] = true
+			end
+		end			
 
 		curr_task_info.reward_rank			= utils.cfg_get_number(self.task_ini, id, "reward_rank", nil, false, 0)
 		curr_task_info.reward_reputation	= utils.cfg_get_number(self.task_ini, id, "reward_reputation", nil, false)
@@ -641,7 +653,7 @@ function CRandomTask:task_avail(actor, npc, p1, p2, p3, calculate)
 		self.current_parent_type_prior = {}
 		return
 	elseif calculate == true then
-		self:check_task_props(self.task_id_by_init_phrase_id[p3])
+		self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)
 
 		local t = task_desc.enabled and task_desc.enabled_props and task_desc.init_condition == nil
 
@@ -672,9 +684,24 @@ function CRandomTask:task_avail(actor, npc, p1, p2, p3, calculate)
 		   task_desc.init_condition == nil
 end
 --' Проверка свойств таска
-function CRandomTask:check_task_props(task_id)
+function CRandomTask:check_task_props(task_id, npc)
+
 	--' Проверка по активным заданиям данного типа у вендора.
 	if self.active_task_by_type[self.task_info[task_id].complex_type] ~= nil then
+		self.task_info[task_id].enabled_props = false
+		return
+	end
+
+	--' Проверка по группировке игрока
+	local comm = self.task_info[task_id].community
+	if comm and db.actor and not comm[db.actor:character_community()] then
+		self.task_info[task_id].enabled_props = false
+		return
+	end
+	
+	--' Проверка по группировке нпс
+	local comm_parent = self.task_info[task_id].community_parent
+	if comm_parent and not comm_parent[npc:character_community()] then
 		self.task_info[task_id].enabled_props = false
 		return
 	end
