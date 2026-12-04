@@ -1,0 +1,65 @@
+1. __init — вместо простого чтения строки:
+было:
+		if self.task_ini:line_exist(id, "community") then
+			curr_task_info.community = self.task_ini:r_string(id, "community")
+		end		
+стало:
+		if self.task_ini:line_exist(id, "community") then
+			local list = se_respawn.parse_names(self.task_ini:r_string(id, "community"))
+			curr_task_info.community = {}
+			for _, v in ipairs(list or {}) do
+				curr_task_info.community[v] = true
+			end
+		end	
+		
+2. check_task_props — сразу после проверки активных заданий, до кондлиста:
+	--' Проверка по группировке игрока
+	local comm = self.task_info[task_id].community
+	if comm and db.actor and not comm[db.actor:character_community()] then
+		self.task_info[task_id].enabled_props = false
+		return
+	end
+
+Почему до кондлиста: pick_section_from_condlist не только проверяет, но и проставляет инфопоршни из %%. Поставишь проверку после — эффекты будут срабатывать даже для квестов, которые игроку не положены.		
+
+
+как выглядит в лтх:
+community = actor              ; только для «одиночки» (дефолт)
+community = dolg, actor        ; долговцам и вольным
+community = ecolog             ; только экологам
+
+Поля нет — ограничения нет, выдаёт кто угодно.
+
+Чтобы подобное работало для нпс нужно:
+Ключевой момент: check_task_props не получает npc — придётся его прокинуть, иначе группировку вендора взять неоткуда.
+
+__init — читаем список
+Рядом с чтением community:
+
+		if self.task_ini:line_exist(id, "community_parent") then
+			local list = se_respawn.parse_names(self.task_ini:r_string(id, "community_parent"))
+			curr_task_info.community_parent = {}
+			for _, v in ipairs(list or {}) do
+				curr_task_info.community_parent[v] = true
+			end
+		end
+
+check_task_props — новый параметр и блок
+Сигнатура:
+
+function CRandomTask:check_task_props(task_id, npc)
+
+Блок — сразу после проверки активных заданий, до кондлиста:
+	--' Проверка по группировке нпс
+	local comm_parent = self.task_info[task_id].community_parent
+	if comm_parent and not comm_parent[npc:character_community()] then
+		self.task_info[task_id].enabled_props = false
+		return
+	end
+	
+Прокинуть npc в вызовах
+В task_avail:
+
+	self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)	
+
+-- -*- mode: ; coding: windows-1251-dos -*-
