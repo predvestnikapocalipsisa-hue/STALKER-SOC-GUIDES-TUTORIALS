@@ -39,7 +39,7 @@ else
     if utils.cfg_get_bool(self.task_ini, id, "universal", nil, false, false) then
         curr_task_info.parent = "random"
     else
-        curr_task_info.parent = "random"
+        curr_task_info.parent = "nil"
     end
     curr_task_info.complex_type = curr_task_info.type
 end
