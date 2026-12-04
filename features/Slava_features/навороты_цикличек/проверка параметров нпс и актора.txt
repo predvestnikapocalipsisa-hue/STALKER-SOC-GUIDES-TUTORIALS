@@ -63,7 +63,7 @@ community = ecolog             ; только экологам
 
 Ключевой момент: check_task_props не получает npc — придётся его прокинуть, иначе группировку вендора взять неоткуда.
 
-__init — читаем список
+1.__init — читаем список
 Рядом с чтением community:
 
 		if self.task_ini:line_exist(id, "community_parent") then
@@ -74,7 +74,7 @@ __init — читаем список
 			end
 		end
 
-check_task_props — новый параметр и блок
+2.check_task_props — новый параметр и блок
 Сигнатура:
 
 function CRandomTask:check_task_props(task_id, npc)
@@ -87,7 +87,7 @@ function CRandomTask:check_task_props(task_id, npc)
 		return
 	end
 	
-Прокинуть npc в вызовах
+3.Прокинуть npc в вызовах
 В task_avail:
 
 	self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)	
