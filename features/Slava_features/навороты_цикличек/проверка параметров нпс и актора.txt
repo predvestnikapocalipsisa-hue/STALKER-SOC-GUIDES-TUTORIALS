@@ -1,3 +1,28 @@
+Проверка по имени профиля 
+1. __init — добавим:
+		if self.task_ini:line_exist(id, "profile_parent") then
+			curr_task_info.profile_parent = se_respawn.parse_names(self.task_ini:r_string(id, "profile_parent"))
+		end		
+
+2. check_task_props — сразу после проверки активных заданий, до кондлиста:
+	--' Проверка по профилю нпс
+	local pp = self.task_info[task_id].profile_parent
+	if pp then
+		local ok = false
+			for _, mask in ipairs(pp) do
+				if mask ~= "" and string.find(npc:profile_name(), mask, 1, true) then
+					ok = true
+					break
+				end
+			end
+		if not ok then
+			self.task_info[task_id].enabled_props = false
+			return
+		end
+	end	
+
+Возвращение работы community
+
 1. __init — вместо простого чтения строки:
 было:
 		if self.task_ini:line_exist(id, "community") then
@@ -30,7 +55,12 @@ community = ecolog             ; только экологам
 
 Поля нет — ограничения нет, выдаёт кто угодно.
 
-Чтобы подобное работало для нпс нужно:
+
+
+
+Аналог community для нпс
+
+
 Ключевой момент: check_task_props не получает npc — придётся его прокинуть, иначе группировку вендора взять неоткуда.
 
 __init — читаем список

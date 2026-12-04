@@ -132,6 +132,10 @@ function CRandomTask:__init()
 			for _, v in ipairs(list or {}) do
 				curr_task_info.community_parent[v] = true
 			end
+		end	
+
+		if self.task_ini:line_exist(id, "profile_parent") then
+			curr_task_info.profile_parent = se_respawn.parse_names(self.task_ini:r_string(id, "profile_parent"))
 		end			
 
 		curr_task_info.reward_rank			= utils.cfg_get_number(self.task_ini, id, "reward_rank", nil, false, 0)
@@ -705,6 +709,22 @@ function CRandomTask:check_task_props(task_id, npc)
 		self.task_info[task_id].enabled_props = false
 		return
 	end
+	
+	--' Проверка по профилю нпс
+	local pp = self.task_info[task_id].profile_parent
+	if pp then
+		local ok = false
+			for _, mask in ipairs(pp) do
+				if mask ~= "" and string.find(npc:profile_name(), mask, 1, true) then
+					ok = true
+					break
+				end
+			end
+		if not ok then
+			self.task_info[task_id].enabled_props = false
+			return
+		end
+	end	
 
 	--' Проверка по кондлисту
 	if xr_logic.pick_section_from_condlist(db.actor, db.actor, self.task_info[task_id].condlist) == nil then
