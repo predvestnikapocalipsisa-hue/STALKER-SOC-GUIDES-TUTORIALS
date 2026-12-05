@@ -3,11 +3,24 @@
 в вей поинте указываем профиль нпс
 name00|quest=esc_wolf
 
-чтобы в рейд не ходили точ так же указываем имена в точках рейд, достаточно в одном поинте везде это делать в теории
+чтобы наши крутые в рейд не ходили нужно в таблице vip_profiles
+указать их профили 
 
 gulag_general.script
 
 добавим
+
+-- Список VIP профилей для этого лагеря
+local vip_profiles = {"esc_wolf", "agr_stalker", "esc_shustryi"}
+
+function is_vip(obj_info)
+    if not obj_info or not obj_info.profile_name then return false end
+    local name = obj_info.profile_name
+    for _, vip in ipairs(vip_profiles) do
+        if string.find(name, vip) then return true end
+    end
+    return false
+end
 
 function predicate_quest(target_name)
     return function(obj_info)     
@@ -61,11 +74,9 @@ end
 					fill_idle = xr_gulag.idle_once,
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
-					predicate = function(obj_info)     
-									if not wp_prop.quest then 
-										return true -- Нет фильтра -> разрешаем всем
-									end
-									return string.find(obj_info.profile_name, wp_prop.quest) == nil
+					predicate = function(obj_info)
+									if is_vip(obj_info) then return false end					
+									return true
 								end
 				}
 				table.insert(sj, t)
