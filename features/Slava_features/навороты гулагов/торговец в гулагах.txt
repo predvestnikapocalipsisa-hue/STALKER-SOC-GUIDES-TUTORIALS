@@ -162,30 +162,7 @@ p0:name = name00|trade
 Соответственно теперь создаем точки для простого вокера "esc_test_smart_walker_1_walk" или слипера "esc_test_smart_sleep_1" и если у низ указан флаг "trade", то они будет торгашами, если нет флага, то ничего не будет.
 
 
-Обязательно в функцию function load_job(sj, gname, type, squad, groups, st)
-
-после
- 	ltx = "[meet@generic_lager_guard]\n"..
-		  "meet_state		= 10|wait@wait\n"..
-		  "meet_state_wpn	= 10|backoff@threat_weap\n"..
-		  "victim			= 10|actor\n"..
-		  "victim_wpn		= 10|actor\n"..
-		  "use				= true\n"..
-		  "use_wpn			= false\n"..
-		  "syndata			= backoff@threat_weap\n"..
-		  "precond			= visibility\n"..
-
-		  "[meet@generic_lager_patrol]\n"..
-		  "meet_state		= 5|wait@wait\n"..
-		  "meet_state_wpn	= 10|backoff@threat_weap\n"..
-		  "victim			= 5|actor\n"..
-		  "victim_wpn		= 10|actor\n"..
-		  "use				= true\n"..
-		  "use_wpn			= false\n"..
-		  "syndata			= backoff@threat_weap\n"..
-		  "precond			= visibility\n"
-		  
-Вставляем 
+Вставляем
 local get_trade = function(way_name, props)
 	if not props then
 		local ptr = patrol(way_name)
@@ -193,15 +170,7 @@ local get_trade = function(way_name, props)
 	end
 	
 	if props.trade ~= nil then
-			-- log3("Way point [%s] props:", gname)
-			
-		-- for k,v in pairs(props) do
-			-- v = _G.type(v) ~= 'userdata' and tostring(v) or 'userdata'  -- раскомментить, если будет вылет
-			-- log3("  %s = %s", k, v)
-		-- end	
-		
 		local ltx_path = props.trade=="true" and "misc\\"..gname.."_trade" or props.trade
-			-- log3("[%s] path to trade: '%s'", way_name, ltx_path)
 		return "trade = "..ltx_path..".ltx\n"
 	end
 	
