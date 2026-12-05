@@ -1,0 +1,148 @@
+думаю так самый лучший вариант, оно должно цеплять все профили включающие esc_wolf(для примера), типа даже esc_wolf_extra и тд, то есть работу сможет занять только нпс который соответствует.
+
+в вей поинте указываем профиль нпс
+name00|quest=esc_wolf
+
+gulag_general.script
+
+добавим
+
+function predicate_quest(target_name)
+    return function(obj_info)     
+        return string.find(obj_info.profile_name, target_name)
+    end
+end
+
+local get_quest = function(way_name, props)
+  if not props then
+    local ptr = patrol(way_name)
+    props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+  end
+  
+  if props.quest ~= nil then
+    return   predicate_quest(props.quest)
+  end
+  
+  return nil
+end  
+
+  
+во все работы кроме raid пихаем:
+ищем подобное:
+     -- добавляем должность
+        t = { section = "logic@"..way_name,
+          idle = math.random(60,120)*60*1000,
+          prior = 6, state = {0,1}, squad = squad, group = groups[1],
+          position_threshold = 50,
+          in_rest = "", out_rest = ""
+        }  
+
+и делаем так:
+        t = { section = "logic@"..way_name,
+          idle = math.random(60,120)*60*1000,
+          prior = 6, state = {0,1}, squad = squad, group = groups[1],
+          position_threshold = 50,
+          in_rest = "", out_rest = "",
+          predicate = get_quest(way_name)
+        }  
+
+добавилась запятая и predicate = get_quest(way_name)
+
+
+и добавляем 
+
+		-- Проверяем наличие крутых в лагере.
+		it = 1
+		while level.patrol_path_exists(gname.."_guard_"..it.."_walk") do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_guard_"..it.."_walk"
+
+			-- добавляем должность					
+			t = { section = "logic@"..way_name.."_leader_safe",
+				  idle = 0,
+				  prior = 100, state = {2}, squad = squad, group = groups[1],
+				  online = false, -- Уходят в оффлайн
+				  predicate = get_quest(way_name)
+			}
+			table.insert(sj, t)			
+
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."_leader_safe]\n"..
+							"active = camper@"..way_name.."_leader_safe\n"..
+							-- get_trade(way_name)..
+
+							"[camper@"..way_name.."_leader_safe]\n"..
+							"meet = meet@generic_lager_guard\n"..
+							"path_walk = guard_"..it.."_walk\n"..
+							-- get_meet(way_name)	
+
+			if level.patrol_path_exists(gname.."_guard_"..it.."_look") then
+				job_ltx = job_ltx.."path_look = guard_"..it.."_look\n"
+			end
+
+			ltx = ltx..job_ltx	
+			
+			it = it + 1
+		end
+
+в функции:
+function load_states(gname, type)
+
+полностью заменяем блок с "general_lager"
+
+    if type == "general_lager" then
+        return function(gulag)
+            -- Проверяем бои у любого живого сталкера в лагере
+            local in_combat = false
+			for k,v in pairs(gulag.Object) do
+				if v ~= true and v:best_enemy() ~= nil then
+                    in_combat = true
+                    break
+                end
+            end
+
+            -- Если кто-то воюет — запускаем/продлеваем тревогу
+			if in_combat then
+				if gulag.state ~= 2 then -- Переход из 0/1 в 2
+					gulag.alarm_start = game.get_game_time()
+				end
+				return 2
+			end
+
+            -- Если тревога была активна, проверяем таймер затухания (5 минут игрового времени)
+            if gulag.state == 2 then
+                if gulag.alarm_start == nil or 
+                   game.get_game_time():diffSec(gulag.alarm_start) > 300 then
+                    -- Тревога прошла. Теперь решаем, куда вернуться: в 0 или 1.
+                    -- Используем штатную логику переключения из state 1 -> 0
+                    if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_0) ~= nil then
+                        return 0
+                    end
+                    return 1
+                else
+                    return 2 -- Тревога ещё держится
+                end
+            end
+
+            -- Штатная логика для states 0 и 1 (без изменений)
+            if gulag.population_comed == 0 then
+                return 0
+            end
+            
+            if gulag.state == 0 then
+                if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_1) ~= nil then
+                    return 1
+                end
+                return 0
+            elseif gulag.state == 1 then
+                if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_0) ~= nil then
+                    return 0
+                end
+                return 1
+            end
+            
+            return 0
+        end
+    end
+
+-- -*- mode: lua; coding: windows-1251-dos -*-
