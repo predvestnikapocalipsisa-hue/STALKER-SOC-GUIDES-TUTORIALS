@@ -3,6 +3,8 @@
 в вей поинте указываем профиль нпс
 name00|quest=esc_wolf
 
+чтобы в рейд не ходили точ так же указываем имена в точках рейд, достаточно в одном поинте везде это делать в теории
+
 gulag_general.script
 
 добавим
@@ -47,6 +49,26 @@ end
         }  
 
 добавилась запятая и predicate = get_quest(way_name)
+
+
+в самом while level.patrol_path_exists(gname.."_raid_"..it.."_walk") do
+меняем так:
+			for i = 1, job_count do
+				-- добавляем должность
+				t = { section = "logic@"..way_name,
+					idle = 0,
+					prior = 10, state = {1}, squad = squad, group = groups[1],
+					fill_idle = xr_gulag.idle_once,
+					position_threshold = 50,
+					in_rest = "", out_rest = "",
+					predicate = function(obj_info)     
+									if not wp_prop.quest then 
+										return true -- Нет фильтра -> разрешаем всем
+									end
+									return string.find(obj_info.profile_name, wp_prop.quest) == nil
+								end
+				}
+				table.insert(sj, t)
 
 
 и добавляем в function load_job(sj, gname, type, squad, groups, st)
