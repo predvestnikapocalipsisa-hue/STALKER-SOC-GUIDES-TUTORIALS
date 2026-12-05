@@ -534,14 +534,11 @@ function load_job(sj, gname, type, squad, groups, st)
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
 					predicate = function(obj_info)     
-    if not wp_prop.quest then 
-        return true -- Нет фильтра -> разрешаем всем
-    end
-   
-    -- Если нашли совпадение (это VIP), возвращаем false (запрет)
-    -- Если не нашли (обычный сталкер), возвращаем true (разрешение)
-    return string.find(obj_info.profile_name, wp_prop.quest) == nil
-end
+									if not wp_prop.quest then 
+										return true
+									end
+									return string.find(obj_info.profile_name, wp_prop.quest) == nil
+								end
 				}
 				table.insert(sj, t)
 			end
