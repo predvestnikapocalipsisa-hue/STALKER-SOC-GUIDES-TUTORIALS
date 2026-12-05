@@ -1,7 +1,7 @@
 local t
 local ltx
 
-function predicate_quest(target_name)
+local function predicate_quest(target_name)
     return function(obj_info)     
         return string.find(obj_info.profile_name, target_name)
     end
@@ -76,6 +76,200 @@ function load_job(sj, gname, type, squad, groups, st)
 		  
 	-- УНИВЕРСАЛЬНЫЙ ЛАГЕРЬ СТАЛКЕРОВ
 	if type == "general_lager" then
+	
+		-- Проверяем наличие крутых kamp в лагере.
+		it = 1
+		while level.patrol_path_exists(gname.."_kamp_"..it) do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_kamp_"..it
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+			local job_count = 5
+			if wp_prop.count ~= nil then
+				job_count = wp_prop.count
+			end
+		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
+			if wp_prop.quest then
+			for i = 1, job_count do
+				-- добавляем должность
+				t = { section = "logic@"..way_name.."_leader_safe",
+					idle = 0,
+					prior = 80-i, state = {2}, squad = squad, group = groups[1],
+					position_threshold = 50,
+					in_rest = "", out_rest = "",
+				    online = false, -- Уходят в оффлайн
+					predicate = predicate_quest(wp_prop.quest)
+				}
+				table.insert(sj, t)
+			end	
+			end	
+
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."_leader_safe]\n"..
+							"active = kamp@"..way_name.."_leader_safe\n"..
+
+							"[kamp@"..way_name.."_leader_safe]\n"..
+							"center_point = kamp_"..it.."\n"..
+							"soundgroup = "..way_name.."\n"..
+							get_meet(way_name)	
+
+			ltx = ltx..job_ltx	
+			it = it + 1
+		end
+
+		-- Проверяем наличие крутых sleep в лагере.
+		it = 1
+		while level.patrol_path_exists(gname.."_sleep_"..it) do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_sleep_"..it
+
+			-- Читаем свойства точки
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
+			if wp_prop.quest then
+			-- добавляем должность					
+			t = { section = "logic@"..way_name.."_leader_safe",
+				  idle = 0,
+				  prior = 100, state = {2}, squad = squad, group = groups[1],
+				  position_threshold = 50,
+				  in_rest = "", out_rest = "",
+				  online = false, -- Уходят в оффлайн
+				  predicate = predicate_quest(wp_prop.quest)
+			}
+			table.insert(sj, t)			
+			end
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."_leader_safe]\n"..
+							"active = sleeper@"..way_name.."_leader_safe\n"..
+							get_trade(way_name)..
+
+							"[sleeper@"..way_name.."_leader_safe]\n"..
+							"path_main = sleep_"..it.."\n"..
+							get_meet(way_name)
+
+			ltx = ltx..job_ltx		
+			it = it + 1
+		end
+
+		-- Проверяем наличие крутых walker в лагере.
+		it = 1
+		while level.patrol_path_exists(gname.."_walker_"..it.."_walk") do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_walker_"..it.."_walk"
+
+			-- Читаем свойства точки
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
+			if wp_prop.quest then
+			-- добавляем должность					
+			t = { section = "logic@"..way_name.."_leader_safe",
+				  idle = 0,
+				  prior = 100, state = {2}, squad = squad, group = groups[1],
+				  position_threshold = 50,
+				  in_rest = "", out_rest = "",
+				  online = false, -- Уходят в оффлайн
+				  predicate = predicate_quest(wp_prop.quest)
+			}
+			table.insert(sj, t)			
+			end
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."_leader_safe]\n"..
+							"active = walker@"..way_name.."_leader_safe\n"..
+							get_trade(way_name)..
+
+							"[walker@"..way_name.."_leader_safe]\n"..
+							"sound_idle = state\n"..
+							"path_walk = walker_"..it.."_walk\n"..
+							get_meet(way_name)
+
+			if level.patrol_path_exists(gname.."_walker_"..it.."_look") then
+				job_ltx = job_ltx.."path_look = walker_"..it.."_look\n"
+			end
+
+			ltx = ltx..job_ltx		
+			it = it + 1
+		end
+
+		-- Проверяем наличие крутых walker2 в лагере.
+		it = 1
+		while level.patrol_path_exists(gname.."_walker2_"..it.."_walk") do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_walker2_"..it.."_walk"
+
+			-- Читаем свойства точки
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
+			if wp_prop.quest then
+			-- добавляем должность					
+			t = { section = "logic@"..way_name.."_leader_safe",
+				  idle = 0,
+				  prior = 100, state = {2}, squad = squad, group = groups[1],
+				  position_threshold = 50,
+				  in_rest = "", out_rest = "",
+				  online = false, -- Уходят в оффлайн
+				  predicate = predicate_quest(wp_prop.quest)
+			}
+			table.insert(sj, t)			
+			end
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."_leader_safe]\n"..
+							"active = walker@"..way_name.."_leader_safe\n"..
+							get_trade(way_name)..
+
+							"[walker@"..way_name.."_leader_safe]\n"..
+							"sound_idle = state\n"..
+							"path_walk = walker2_"..it.."_walk\n"..
+							get_meet(way_name)	
+
+			if level.patrol_path_exists(gname.."_walker2_"..it.."_look") then
+				job_ltx = job_ltx.."path_look = walker2_"..it.."_look\n"
+			end
+
+			ltx = ltx..job_ltx				
+			it = it + 1
+		end
+		
+		-- Проверяем наличие крутых guard в лагере.
+		it = 1
+		while level.patrol_path_exists(gname.."_guard_"..it.."_walk") do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_guard_"..it.."_walk"
+
+			-- Читаем свойства точки
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
+			if wp_prop.quest then	
+			-- добавляем должность					
+			t = { section = "logic@"..way_name.."_leader_safe",
+				  idle = 0,
+				  prior = 100, state = {2}, squad = squad, group = groups[1],
+				  position_threshold = 50,
+				  in_rest = "", out_rest = "",
+				  online = false,
+				  predicate = predicate_quest(wp_prop.quest)
+			}
+			table.insert(sj, t)			
+			end	
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."_leader_safe]\n"..
+							"active = camper@"..way_name.."_leader_safe\n"..
+							get_trade(way_name)..
+
+							"[camper@"..way_name.."_leader_safe]\n"..
+							"meet = meet@generic_lager_guard\n"..
+							"path_walk = guard_"..it.."_walk\n"..
+							"path_look = guard_"..it.."_look\n"..
+							get_meet(way_name)	
+
+			ltx = ltx..job_ltx				
+			it = it + 1
+
+		end	
+	
 		-- Проверяем наличие кампов.
 		local it = 1
 		while level.patrol_path_exists(gname.."_kamp_"..it) do
@@ -255,40 +449,6 @@ function load_job(sj, gname, type, squad, groups, st)
 			it = it + 1
 		end
 
-		-- Проверяем наличие крутых в лагере.
-		it = 1
-		while level.patrol_path_exists(gname.."_guard_"..it.."_walk") do
-			-- Необходимо вычитать количество работ из названия точки пути.
-			local way_name = gname.."_guard_"..it.."_walk"
-
-			-- добавляем должность					
-			t = { section = "logic@"..way_name.."_leader_safe",
-				  idle = 0,
-				  prior = 100, state = {2}, squad = squad, group = groups[1],
-				  online = false, -- Уходят в оффлайн
-				  predicate = get_quest(way_name)
-			}
-			table.insert(sj, t)			
-
-			-- добавляем описание должности в лтх.
-			local job_ltx = "[logic@"..way_name.."_leader_safe]\n"..
-							"active = camper@"..way_name.."_leader_safe\n"..
-							get_trade(way_name)..
-
-							"[camper@"..way_name.."_leader_safe]\n"..
-							"meet = meet@generic_lager_guard\n"..
-							"path_walk = guard_"..it.."_walk\n"..
-							get_meet(way_name)	
-
-			if level.patrol_path_exists(gname.."_guard_"..it.."_look") then
-				job_ltx = job_ltx.."path_look = guard_"..it.."_look\n"
-			end
-
-			ltx = ltx..job_ltx	
-			
-			it = it + 1
-		end
-
 		-- Проверяем наличие часовых в лагере.
 		it = 1
 		while level.patrol_path_exists(gname.."_guard_"..it.."_walk") do
@@ -313,14 +473,10 @@ function load_job(sj, gname, type, squad, groups, st)
 							"[camper@"..way_name.."]\n"..
 							"meet = meet@generic_lager_guard\n"..
 							"path_walk = guard_"..it.."_walk\n"..
+							"path_look = guard_"..it.."_look\n"..
 							get_meet(way_name)	
 
-			if level.patrol_path_exists(gname.."_guard_"..it.."_look") then
-				job_ltx = job_ltx.."path_look = guard_"..it.."_look\n"
-			end
-
 			ltx = ltx..job_ltx	
-			
 			it = it + 1
 		end
 
@@ -376,7 +532,16 @@ function load_job(sj, gname, type, squad, groups, st)
 					prior = 10, state = {1}, squad = squad, group = groups[1],
 					fill_idle = xr_gulag.idle_once,
 					position_threshold = 50,
-					in_rest = "", out_rest = ""
+					in_rest = "", out_rest = "",
+					predicate = function(obj_info)     
+    if not wp_prop.quest then 
+        return true -- Нет фильтра -> разрешаем всем
+    end
+   
+    -- Если нашли совпадение (это VIP), возвращаем false (запрет)
+    -- Если не нашли (обычный сталкер), возвращаем true (разрешение)
+    return string.find(obj_info.profile_name, wp_prop.quest) == nil
+end
 				}
 				table.insert(sj, t)
 			end
@@ -482,6 +647,7 @@ function load_job(sj, gname, type, squad, groups, st)
 end
 
 function load_states(gname, type)
+
     if type == "general_lager" then
         return function(gulag)
             -- Проверяем бои у любого живого сталкера в лагере

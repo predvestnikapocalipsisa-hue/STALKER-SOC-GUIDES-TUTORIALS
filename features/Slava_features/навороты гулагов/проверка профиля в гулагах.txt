@@ -24,7 +24,7 @@ local get_quest = function(way_name, props)
 end  
 
   
-в работы kamp,walker и тд пихаем так:
+во все работы кроме рейд делаем так:
 ищем подобное:
      -- добавляем должность
         t = { section = "logic@"..way_name,
