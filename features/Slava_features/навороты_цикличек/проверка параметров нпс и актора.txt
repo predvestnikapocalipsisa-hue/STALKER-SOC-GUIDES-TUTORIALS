@@ -4,7 +4,12 @@
 			curr_task_info.profile_parent = se_respawn.parse_names(self.task_ini:r_string(id, "profile_parent"))
 		end		
 
-2. check_task_props — сразу после проверки активных заданий, до кондлиста:
+2. 2.check_task_props — новый параметр и блок
+Сигнатура:
+
+function CRandomTask:check_task_props(task_id, npc)
+
+сразу после проверки активных заданий, до кондлиста:
 	--' Проверка по профилю нпс
 	local pp = self.task_info[task_id].profile_parent
 	if pp then
@@ -20,6 +25,12 @@
 			return
 		end
 	end	
+
+3.Прокинуть npc в вызовах
+В task_avail:
+
+        self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)        
+
 
 Возвращение работы community
 
