@@ -15,47 +15,7 @@ p0:level_vertex_id = 98126
 escape_lager_volk_talk это айди диалога из любого файла с диалогами
 
 для этого открыли файл \gamedata\scripts\gulag_general.script							
-															
 
-На примере волкера, так надо сделать вместо:
-			local job_ltx = "[logic@"..way_name.."]\n"..
-							"active = walker@"..way_name.."\n"..
-
-							"[walker@"..way_name.."]\n"..
-							"sound_idle = state\n"..
-							"path_walk = walker_"..it.."_walk\n"		
-это:
-			local job_ltx = "[logic@"..way_name.."]\n"..
-							"active = walker@"..way_name.."\n"..
-
-							"[walker@"..way_name.."]\n"..
-							"sound_idle = state\n"..
-							"path_walk = walker_"..it.."_walk\n"..				
-							get_meet(way_name)							
-
-Обязательно в функцию function load_job(sj, gname, type, squad, groups, st)
-
-после
- 	ltx = "[meet@generic_lager_guard]\n"..
-		  "meet_state		= 10|wait@wait\n"..
-		  "meet_state_wpn	= 10|backoff@threat_weap\n"..
-		  "victim			= 10|actor\n"..
-		  "victim_wpn		= 10|actor\n"..
-		  "use				= true\n"..
-		  "use_wpn			= false\n"..
-		  "syndata			= backoff@threat_weap\n"..
-		  "precond			= visibility\n"..
-
-		  "[meet@generic_lager_patrol]\n"..
-		  "meet_state		= 5|wait@wait\n"..
-		  "meet_state_wpn	= 10|backoff@threat_weap\n"..
-		  "victim			= 5|actor\n"..
-		  "victim_wpn		= 10|actor\n"..
-		  "use				= true\n"..
-		  "use_wpn			= false\n"..
-		  "syndata			= backoff@threat_weap\n"..
-		  "precond			= visibility\n"
-		  
 Вставляем 		
 					
 local get_meet = function(way_name, props)
@@ -73,5 +33,22 @@ local get_meet = function(way_name, props)
 	end
 	
 	return ""
-end
+end													
+
+На примере волкера, так надо сделать вместо:
+			local job_ltx = "[logic@"..way_name.."]\n"..
+							"active = walker@"..way_name.."\n"..
+
+							"[walker@"..way_name.."]\n"..
+							"sound_idle = state\n"..
+							"path_walk = walker_"..it.."_walk\n"		
+это:
+			local job_ltx = "[logic@"..way_name.."]\n"..
+							"active = walker@"..way_name.."\n"..
+
+							"[walker@"..way_name.."]\n"..
+							"sound_idle = state\n"..
+							"path_walk = walker_"..it.."_walk\n"..
+							get_meet(way_name)							
+
 -- -*- mode: lua; coding: windows-1251-dos -*-

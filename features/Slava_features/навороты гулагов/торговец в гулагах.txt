@@ -162,7 +162,8 @@ p0:name = name00|trade
 Соответственно теперь создаем точки для простого вокера "esc_test_smart_walker_1_walk" или слипера "esc_test_smart_sleep_1" и если у низ указан флаг "trade", то они будет торгашами, если нет флага, то ничего не будет.
 
 
-Вставляем
+Вставляем в gulag_general.script	
+
 local get_trade = function(way_name, props)
 	if not props then
 		local ptr = patrol(way_name)
