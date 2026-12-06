@@ -1,3 +1,51 @@
+Проверка по имени смарта 
+1. __init — добавим:
+		if self.task_ini:line_exist(id, "smart_parent") then
+			curr_task_info.smart_parent = se_respawn.parse_names(self.task_ini:r_string(id, "smart_parent"))
+		end
+		
+2. 2.check_task_props — новый параметр и блок
+Сигнатура:
+
+function CRandomTask:check_task_props(task_id, npc)
+
+сразу после проверки активных заданий, до кондлиста:
+	--' Проверка по смарту нпс
+	local sp = self.task_info[task_id].smart_parent
+	if sp and npc then
+		local sobj = alife():object(npc:id())
+		local strn_id = sobj and sobj:smart_terrain_id()
+		local sname
+		if strn_id and strn_id ~= 65535 then
+			local strn = alife():object(strn_id)
+			sname = strn and strn:name()
+		end
+		local ok = false
+		if sname then
+			for _, mask in ipairs(sp) do
+				if mask ~= "" and string.find(sname, mask, 1, true) then
+					ok = true
+					break
+				end
+			end
+		end
+		if not ok then
+			self.task_info[task_id].enabled_props = false
+			return
+		end
+	end
+
+3.Прокинуть npc в вызовах
+В task_avail:
+
+        self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)        
+
+как выглядит в лтх:
+smart_parent = most               ; содержит в названии most
+smart_parent = most, lager        ; содержит в названии most, lager
+
+Поля нет — ограничения нет, выдаёт кто угодно.
+
 Проверка по имени профиля 
 1. __init — добавим:
 		if self.task_ini:line_exist(id, "profile_parent") then

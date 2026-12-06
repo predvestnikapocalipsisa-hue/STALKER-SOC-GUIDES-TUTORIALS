@@ -136,7 +136,11 @@ function CRandomTask:__init()
 
 		if self.task_ini:line_exist(id, "profile_parent") then
 			curr_task_info.profile_parent = se_respawn.parse_names(self.task_ini:r_string(id, "profile_parent"))
-		end			
+		end	
+
+		if self.task_ini:line_exist(id, "smart_parent") then
+			curr_task_info.smart_parent = se_respawn.parse_names(self.task_ini:r_string(id, "smart_parent"))
+		end
 
 		curr_task_info.reward_rank			= utils.cfg_get_number(self.task_ini, id, "reward_rank", nil, false, 0)
 		curr_task_info.reward_reputation	= utils.cfg_get_number(self.task_ini, id, "reward_reputation", nil, false)
@@ -761,6 +765,31 @@ function CRandomTask:check_task_props(task_id, npc)
 		end
 	end
 	
+	--' Проверка по смарту нпс
+	local sp = self.task_info[task_id].smart_parent
+	if sp and npc then
+		local sobj = alife():object(npc:id())
+		local strn_id = sobj and sobj:smart_terrain_id()
+		local sname
+		if strn_id and strn_id ~= 65535 then
+			local strn = alife():object(strn_id)
+			sname = strn and strn:name()
+		end
+		local ok = false
+		if sname then
+			for _, mask in ipairs(sp) do
+				if mask ~= "" and string.find(sname, mask, 1, true) then
+					ok = true
+					break
+				end
+			end
+		end
+		if not ok then
+			self.task_info[task_id].enabled_props = false
+			return
+		end
+	end
+		
 	--' Проверка по кондлисту
 	if xr_logic.pick_section_from_condlist(db.actor, db.actor, self.task_info[task_id].condlist) == nil then
 		self.task_info[task_id].enabled_props = false
