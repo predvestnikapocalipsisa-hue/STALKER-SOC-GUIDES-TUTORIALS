@@ -1,0 +1,226 @@
+Инструкция для показанного в видео.
+
+Ниже будет способ удобнее.
+
+
+открыли файл \gamedata\scripts\gulag_general.script
+
+видим if type == "general_lager" then и после кемпа kamp ниже вставляем:
+
+		-- Проверяем наличие путей брожения торговцев внутри лагеря.
+		it = 1
+		while level.patrol_path_exists(gname.."_trader_"..it.."_walk") do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_trader_"..it.."_walk"
+
+			-- добавляем должность
+			t = { section = "logic@"..way_name,
+				idle = math.random(40,60)*60*1000, timeout = math.random(10,20)*60*1000,
+				prior = 5, state = {0,1}, squad = squad, group = groups[1],
+				position_threshold = 50,
+				in_rest = "", out_rest = ""
+			}
+			table.insert(sj, t)
+
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."]\n"..
+							"active = walker@"..way_name.."\n"..
+							"trade = misc\\"..gname.."_trade.ltx\n"..
+						 -- "trade = misc\\"..way_name.."_trade.ltx\n"..
+						 
+							"[walker@"..way_name.."]\n"..
+							"sound_idle = state\n"..
+							"path_walk = trader_"..it.."_walk\n"
+							
+			if level.patrol_path_exists(gname.."_trader_"..it.."_look") then
+				job_ltx = job_ltx.."path_look = trader_"..it.."_look\n"
+			end
+
+			ltx = ltx..job_ltx
+			it = it + 1
+		end
+
+
+
+На этом почти всё на выбор есть два параметра, нужно выбрать один:	
+"trade = misc\\"..gname.."_trade.ltx\n"..		- файл торговли должен называться "esc_test_smart_trade.ltx" и лежать в gamedata\config\misc\, то есть "имя_смарта_trade.ltx", из этого получается, что все торговцы в лагере будут использовать одитн файл торговли.
+
+
+Второй вариант:
+"trade = misc\\"..way_name.."_trade.ltx\n"..	- файл торговли должен называться "esc_test_smart_trader_1_walk_trade.ltx" и лежать также в gamedata\config\misc\, то есть "имя_смарта_trader_номер_walk_trade.ltx" в теории торговцев может быть несколько
+
+
+сам файл оформляем также как и trade_st.ltx https://drive.google.com/open?id=1pORyD3MnPEOfzwRVApbYzA17FiMrSZj9&usp=drive_fs
+
+
+Сами точки должны иметь такок название:
+esc_test_smart_trader_1_walk	- имя_смарта_trader_номер_walk
+
+имя_смарта "esc_test_smart"
+номер "1" имеется ввиду может быть от 1 до n, если это был бы кемп, то можно сделать много кемпов в разных местах, тут так же
+
+можно и точку лук делать, но это уже на ваше усмотрение, называться должна так же
+esc_test_smart_trader_1_look
+
+
+
+Также появилась возможность поставить на эту работу персонажей только тех, у кого имя профиля начинается с "trader_" для этого меняем:
+
+			-- добавляем должность
+			t = { section = "logic@"..way_name,
+				idle = math.random(40,60)*60*1000, timeout = math.random(10,20)*60*1000,
+				prior = 5, state = {0,1}, squad = squad, group = groups[1],
+				position_threshold = 50,
+				in_rest = "", out_rest = ""
+			}
+			table.insert(sj, t)	
+на:
+			-- добавляем должность
+			t = { section = "logic@"..way_name,
+				idle = math.random(40,60)*60*1000, timeout = math.random(10,20)*60*1000,
+				prior = 5, state = {0,1}, squad = squad, group = groups[1],
+				position_threshold = 50,
+				in_rest = "", out_rest = "",
+				predicate = function(obj_info)
+								 return string.find(obj_info.profile_name, "trader_")
+							end				
+			}
+			table.insert(sj, t)	
+			
+			
+теперь работу трейдера смогут занимать только нпс у которых имя профиля начинается с "trader_":
+в npc_profile.xml что-то вроде:
+	<character id="trader_default">
+		<class>trader_default</class>
+	</character>
+	
+	и профиль оформлен:
+	
+	<specific_character id="trader_default" team_default = "1">
+
+		код
+
+		<class>trader_default</class>
+
+		код
+
+	</specific_character>	
+	
+Делал с тем умыслом чтобы решить проблему с выбрасыванием оружия, можно по простому в \config\creatures\m_stalker.ltx найти эти параметры и сделать:
+use_single_item_rule             = off
+can_select_items                 = on
+
+тогда все нпс смогут набирать кучу оружия. Но в ориге этого нет и торгашам сделали отдельную секцию [stalker_trader]	
+	
+	
+	
+
+Появился новый способ! Который позволяет через флаг в точке делать торговцев, работает на оригинальных точках walker и sleep и мб guard 
+
+Выглядеть в точках это будет так:
+То есть теперь нет нужны в новой секции trader, теперь достаточно в имени точки пути указать:
+
+[esc_test_smart_walker_1_walk]
+points = p0
+p0:flags = 0x1
+p0:name = name00|trade=misc\trade_st
+p0:position = -152.0,-18.0,-144.3
+p0:game_vertex_id = 45
+p0:level_vertex_id = 98126
+
+то есть name00|trade=misc\trade_st
+
+Соответственно в папке misc должен лежать файл торговли "trade_st.ltx", имя файла может быть уже любое! сам файл оформляем также как и trade_st.ltx https://drive.google.com/open?id=1pORyD3MnPEOfzwRVApbYzA17FiMrSZj9&usp=drive_fs
+
+Можно ещё и так:
+p0:name = name00|trade
+
+В таком случае в папке misc будет искаться файл "esc_test_smart_trade.ltx" то есть "имя_смарта_trade.ltx", кому как удобнее.
+
+аналог с "esc_test_smart_trader_1_walk_trade.ltx" делать не стал, так как теперь можно установить хоть сколько и кому угодно файлов торговли.
+
+Теперь нужно лишь в работы "walker" и "sleep" добавить строку 
+							get_trade(way_name)..
+							
+Эти строки больше НЕ НУЖНЫ:
+							"trade = misc\\"..way_name.."_trade.ltx\n"..
+							"trade = misc\\"..gname.."_trade.ltx\n"..	
+							
+для этого открыли файл \gamedata\scripts\gulag_general.script							
+															
+
+На примере волкера, так надо сделать:
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."]\n"..
+							"active = walker@"..way_name.."\n"..
+							get_trade(way_name).. -- эту строку добавили.
+
+							"[walker@"..way_name.."]\n"..
+							"sound_idle = state\n"..
+							"path_walk = walker_"..it.."_walk\n"				
+
+Соответственно теперь создаем точки для простого вокера "esc_test_smart_walker_1_walk" или слипера "esc_test_smart_sleep_1" и если у низ указан флаг "trade", то они будет торгашами, если нет флага, то ничего не будет.
+
+
+Вставляем в gulag_general.script	
+
+local get_trade = function(way_name, props)
+	if not props then
+		local ptr = patrol(way_name)
+		props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+	end
+	
+	if props.trade ~= nil then
+		local ltx_path = props.trade=="true" and "misc\\"..gname.."_trade" or props.trade
+		return "trade = "..ltx_path..".ltx\n"
+	end
+	
+	return ""
+end		  
+
+
+И всё будет работать, однако с кемпом так не пашет, увы.
+
+Если вам нужно ставить отпределеных нпс то сделаем работу "trader"
+
+открыли файл \gamedata\scripts\gulag_general.script
+
+видим if type == "general_lager" then и после кемпа kamp ниже вставляем:
+
+		-- Проверяем наличие путей брожения торговцев внутри лагеря.
+		it = 1
+		while level.patrol_path_exists(gname.."_trader_"..it.."_walk") do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_trader_"..it.."_walk"
+
+			-- добавляем должность
+			t = { section = "logic@"..way_name,
+				idle = math.random(40,60)*60*1000, timeout = math.random(10,20)*60*1000,
+				prior = 5, state = {0,1}, squad = squad, group = groups[1],
+				position_threshold = 50,
+				in_rest = "", out_rest = "",
+				predicate = function(obj_info)
+								 return string.find(obj_info.profile_name, "trader_")
+							end	
+			}
+			table.insert(sj, t)
+
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."]\n"..
+							"active = walker@"..way_name.."\n"..
+							get_trade(way_name)..
+						 
+							"[walker@"..way_name.."]\n"..
+							"sound_idle = state\n"..
+							"path_walk = trader_"..it.."_walk\n"
+							
+			if level.patrol_path_exists(gname.."_trader_"..it.."_look") then
+				job_ltx = job_ltx.."path_look = trader_"..it.."_look\n"
+			end
+
+			ltx = ltx..job_ltx
+			it = it + 1
+		end
+		
+теперь работу трейдера смогут занимать только нпс у которых имя профиля начинается с "trader_"		
+-- -*- mode: lua; coding: windows-1251-dos -*-

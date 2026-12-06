@@ -44,11 +44,12 @@ local get_spot = function(way_name, props)
 		props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
 	end
 	
+	-- Если в поинте есть spot=... , то это true. Иначе false.
 	if props.spot ~= nil then
-		return "true"
+		return true
 	end
 	
-	return "false"
+	return false
 end
 
 добавляем в работы

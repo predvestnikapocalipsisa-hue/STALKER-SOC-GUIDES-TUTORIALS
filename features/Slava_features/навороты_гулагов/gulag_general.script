@@ -1,36 +1,64 @@
 local t
 local ltx
 
--- Список VIP профилей для этого лагеря
-local vip_profiles = {"esc_wolf", "agr_stalker", "esc_shustryi"}
-
-function is_vip(obj_info)
-    if not obj_info or not obj_info.profile_name then return false end
-    local name = obj_info.profile_name
-    for _, vip in ipairs(vip_profiles) do
-        if string.find(name, vip) then return true end
+local collect_vip_names = function(props)
+    local names = {}
+    -- Ищем все ключи, начинающиеся с "quest"
+    for k, v in pairs(props) do
+        if type(k) == "string" and string.find(k, "^quest") then
+            table.insert(names, v)
+        end
     end
-    return false
+    return names
 end
 
-local function predicate_quest(target_name)
+local predicate_quest = function(target)
+    -- Если target nil или пустая строка — предикат не имеет смысла, 
+    -- но чтобы не упасть, вернем функцию, которая всегда true (или false, зависит от логики).
+    -- Обычно это значит "не применять фильтр".
+    if not target or target == "" then
+        return function() return true end 
+    end
+
     return function(obj_info)     
-        return string.find(obj_info.profile_name, target_name)
+        local name = obj_info.profile_name or ""
+        
+        if type(target) == "table" then
+            for _, n in ipairs(target) do
+                -- Защита: если в таблице есть nil элементы, пропускаем их
+                if n and string.find(name, n) then 
+                    return true 
+                end
+            end
+            return false
+        else
+            -- target гарантированно строка здесь
+            return string.find(name, target) ~= nil
+        end
     end
 end
 
 local get_quest = function(way_name, props)
-	if not props then
-		local ptr = patrol(way_name)
-		props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-	end
-	
-	if props.quest ~= nil then
-		return predicate_quest(props.quest)
-	end
-	
-	return nil
-end	
+    if not props then
+        local ptr = patrol(way_name)
+        props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+    end
+    
+    -- Собираем все quest*
+    local names = {}
+    for k, v in pairs(props) do
+        if type(k) == "string" and k:find("^quest") then
+            table.insert(names, v)
+        end
+    end
+    
+    if #names > 0 then
+        -- Передаем таблицу. Если она содержит только валидные строки, ошибки не будет.
+        return predicate_quest(#names == 1 and names[1] or names)
+    end
+    
+    return nil -- Нет квестов -> нет предиката (подходит всем)
+end
 
 local get_trade = function(way_name, props)
 	if not props then
@@ -44,6 +72,20 @@ local get_trade = function(way_name, props)
 	end
 	
 	return ""
+end
+
+local get_spot = function(way_name, props)
+	if not props then
+		local ptr = patrol(way_name)
+		props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+	end
+	
+	-- Если в поинте есть spot=... , то это true. Иначе false.
+	if props.spot ~= nil then
+		return true
+	end
+	
+	return false
 end
 
 local get_meet = function(way_name, props)
@@ -100,8 +142,10 @@ function load_job(sj, gname, type, squad, groups, st)
 			if wp_prop.count ~= nil then
 				job_count = wp_prop.count
 			end
-		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
-			if wp_prop.quest then
+			local vip_names = collect_vip_names(wp_prop)
+
+			-- ЕСЛИ ЕСТЬ ХОТЬ ОДИН QUEST* -> СОЗДАЕМ РАБОТУ ДЛЯ VIP
+			if #vip_names > 0 then
 			for i = 1, job_count do
 				-- добавляем должность
 				t = { section = "logic@"..way_name.."_leader_safe",
@@ -109,8 +153,9 @@ function load_job(sj, gname, type, squad, groups, st)
 					prior = 80-i, state = {2}, squad = squad, group = groups[1],
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
-				    online = false, -- Уходят в оффлайн
-					predicate = predicate_quest(wp_prop.quest)
+				    online = false,
+				    lider_spot = get_spot(way_name),
+					predicate = predicate_quest(vip_names)
 				}
 				table.insert(sj, t)
 			end	
@@ -138,16 +183,19 @@ function load_job(sj, gname, type, squad, groups, st)
 			-- Читаем свойства точки
 			local ptr = patrol(way_name)
 			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
-			if wp_prop.quest then
+			local vip_names = collect_vip_names(wp_prop)
+
+			-- ЕСЛИ ЕСТЬ ХОТЬ ОДИН QUEST* -> СОЗДАЕМ РАБОТУ ДЛЯ VIP
+			if #vip_names > 0 then
 			-- добавляем должность					
 			t = { section = "logic@"..way_name.."_leader_safe",
 				  idle = 0,
 				  prior = 100, state = {2}, squad = squad, group = groups[1],
 				  position_threshold = 50,
 				  in_rest = "", out_rest = "",
-				  online = false, -- Уходят в оффлайн
-				  predicate = predicate_quest(wp_prop.quest)
+				  online = false,
+				  lider_spot = get_spot(way_name),
+				  predicate = predicate_quest(vip_names)
 			}
 			table.insert(sj, t)			
 			end
@@ -173,16 +221,19 @@ function load_job(sj, gname, type, squad, groups, st)
 			-- Читаем свойства точки
 			local ptr = patrol(way_name)
 			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
-			if wp_prop.quest then
+			local vip_names = collect_vip_names(wp_prop)
+
+			-- ЕСЛИ ЕСТЬ ХОТЬ ОДИН QUEST* -> СОЗДАЕМ РАБОТУ ДЛЯ VIP
+			if #vip_names > 0 then
 			-- добавляем должность					
 			t = { section = "logic@"..way_name.."_leader_safe",
 				  idle = 0,
 				  prior = 100, state = {2}, squad = squad, group = groups[1],
 				  position_threshold = 50,
 				  in_rest = "", out_rest = "",
-				  online = false, -- Уходят в оффлайн
-				  predicate = predicate_quest(wp_prop.quest)
+				  online = false,
+				  lider_spot = get_spot(way_name),
+				  predicate = predicate_quest(vip_names)
 			}
 			table.insert(sj, t)			
 			end
@@ -213,16 +264,19 @@ function load_job(sj, gname, type, squad, groups, st)
 			-- Читаем свойства точки
 			local ptr = patrol(way_name)
 			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
-			if wp_prop.quest then
+			local vip_names = collect_vip_names(wp_prop)
+
+			-- ЕСЛИ ЕСТЬ ХОТЬ ОДИН QUEST* -> СОЗДАЕМ РАБОТУ ДЛЯ VIP
+			if #vip_names > 0 then
 			-- добавляем должность					
 			t = { section = "logic@"..way_name.."_leader_safe",
 				  idle = 0,
 				  prior = 100, state = {2}, squad = squad, group = groups[1],
 				  position_threshold = 50,
 				  in_rest = "", out_rest = "",
-				  online = false, -- Уходят в оффлайн
-				  predicate = predicate_quest(wp_prop.quest)
+				  online = false,
+				  lider_spot = get_spot(way_name),
+				  predicate = predicate_quest(vip_names)
 			}
 			table.insert(sj, t)			
 			end
@@ -253,8 +307,10 @@ function load_job(sj, gname, type, squad, groups, st)
 			-- Читаем свойства точки
 			local ptr = patrol(way_name)
 			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-		    -- ЕСЛИ ЕСТЬ ФЛАГ QUEST -> СОЗДАЕМ РАБОТУ ДЛЯ VIP (OFFLINE)
-			if wp_prop.quest then	
+			local vip_names = collect_vip_names(wp_prop)
+
+			-- ЕСЛИ ЕСТЬ ХОТЬ ОДИН QUEST* -> СОЗДАЕМ РАБОТУ ДЛЯ VIP
+			if #vip_names > 0 then	
 			-- добавляем должность					
 			t = { section = "logic@"..way_name.."_leader_safe",
 				  idle = 0,
@@ -262,7 +318,8 @@ function load_job(sj, gname, type, squad, groups, st)
 				  position_threshold = 50,
 				  in_rest = "", out_rest = "",
 				  online = false,
-				  predicate = predicate_quest(wp_prop.quest)
+				  lider_spot = get_spot(way_name),
+				  predicate = predicate_quest(vip_names)
 			}
 			table.insert(sj, t)			
 			end	
@@ -301,6 +358,7 @@ function load_job(sj, gname, type, squad, groups, st)
 					prior = 8-i, state = {0,1,2}, squad = squad, group = groups[1],
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
+					lider_spot = get_spot(way_name),
 					predicate = get_quest(way_name)
 				}
 				table.insert(sj, t)
@@ -331,6 +389,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				prior = 4, state = {0,1,2}, squad = squad, group = groups[1],
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
+				lider_spot = get_spot(way_name),
 				predicate = get_quest(way_name)
 			}
 			table.insert(sj, t)
@@ -361,6 +420,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				prior = 5, state = {0,1,2}, squad = squad, group = groups[1],
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
+				lider_spot = get_spot(way_name),
 				predicate = get_quest(way_name)			
 			}
 			table.insert(sj, t)
@@ -395,6 +455,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				prior = 5, state = {0,1,2}, squad = squad, group = groups[1],
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
+				lider_spot = get_spot(way_name),
 				predicate = get_quest(way_name)
 			}
 			table.insert(sj, t)
@@ -473,6 +534,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				prior = 7, state = {0,1,2}, squad = squad, group = groups[1],
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
+				lider_spot = get_spot(way_name),
 				predicate = get_quest(way_name)
 			}
 			table.insert(sj, t)		
@@ -546,15 +608,18 @@ function load_job(sj, gname, type, squad, groups, st)
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
 					predicate = function(obj_info)
-									if is_vip(obj_info) then return false end					
+									-- Получаем предикат для этого поинта (список VIP имен из quest*)
+									local q_pred = get_quest(way_name)
+									
+									-- Если в поинте есть quest=, то q_pred не nil.
+									-- Если текущий obj_info подходит под q_pred (это VIP), то ЗАПРЕЩАЕМ ему идти в рейд.
+									if q_pred and q_pred(obj_info) then
+										return false
+									end
+									
+									-- Если нет фильтра или объект не подошел под фильтр (обычный сталкер) -> РАЗРЕШАЕМ
 									return true
 								end
-					-- predicate = function(obj_info)     
-									-- if not wp_prop.quest then 
-										-- return true -- Нет фильтра -> разрешаем всем
-									-- end
-									-- return string.find(obj_info.profile_name, wp_prop.quest) == nil
-								-- end
 				}
 				table.insert(sj, t)
 			end

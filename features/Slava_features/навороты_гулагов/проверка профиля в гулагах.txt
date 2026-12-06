@@ -1,0 +1,79 @@
+думаю так самый лучший вариант, оно должно цеплять все профили включающие esc_wolf(для примера), типа даже esc_wolf_extra и тд, то есть работу сможет занять только нпс который соответствует.
+
+gulag_general.script
+
+добавим
+
+local predicate_quest = function(target)
+    -- Если target nil или пустая строка — предикат не имеет смысла, 
+    -- но чтобы не упасть, вернем функцию, которая всегда true (или false, зависит от логики).
+    -- Обычно это значит "не применять фильтр".
+    if not target or target == "" then
+        return function() return true end 
+    end
+
+    return function(obj_info)     
+        local name = obj_info.profile_name or ""
+        
+        if type(target) == "table" then
+            for _, n in ipairs(target) do
+                -- Защита: если в таблице есть nil элементы, пропускаем их
+                if n and string.find(name, n) then 
+                    return true 
+                end
+            end
+            return false
+        else
+            -- target гарантированно строка здесь
+            return string.find(name, target) ~= nil
+        end
+    end
+end
+
+local get_quest = function(way_name, props)
+    if not props then
+        local ptr = patrol(way_name)
+        props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+    end
+    
+    -- Собираем все quest*
+    local names = {}
+    for k, v in pairs(props) do
+        if type(k) == "string" and k:find("^quest") then
+            table.insert(names, v)
+        end
+    end
+    
+    if #names > 0 then
+        -- Передаем таблицу. Если она содержит только валидные строки, ошибки не будет.
+        return predicate_quest(#names == 1 and names[1] or names)
+    end
+    
+    return nil -- Нет квестов -> нет предиката (подходит всем)
+end 
+
+  
+во все работы кроме рейд делаем так:
+ищем подобное:
+     -- добавляем должность
+        t = { section = "logic@"..way_name,
+          idle = math.random(60,120)*60*1000,
+          prior = 6, state = {0,1}, squad = squad, group = groups[1],
+          position_threshold = 50,
+          in_rest = "", out_rest = ""
+        }  
+
+и делаем так:
+        t = { section = "logic@"..way_name,
+          idle = math.random(60,120)*60*1000,
+          prior = 6, state = {0,1}, squad = squad, group = groups[1],
+          position_threshold = 50,
+          in_rest = "", out_rest = "",
+          predicate = get_quest(way_name)
+        }  
+
+добавилась запятая и predicate = get_quest(way_name)
+
+в поинте указываем профиль нпс
+name00|quest=esc_wolf
+-- -*- mode: lua; coding: windows-1251-dos -*-
