@@ -12,19 +12,22 @@ function CRandomTask:check_task_props(task_id, npc)
 сразу после проверки активных заданий, до кондлиста:
 	--' Проверка по профилю нпс
 	local pp = self.task_info[task_id].profile_parent
-	if pp then
+	if pp and npc then
+		local pname = npc.profile_name and npc:profile_name()
 		local ok = false
+		if pname then
 			for _, mask in ipairs(pp) do
-				if mask ~= "" and string.find(npc:profile_name(), mask, 1, true) then
+				if mask ~= "" and string.find(pname, mask, 1, true) then
 					ok = true
 					break
 				end
 			end
+		end
 		if not ok then
 			self.task_info[task_id].enabled_props = false
 			return
 		end
-	end	
+	end
 
 3.Прокинуть npc в вызовах
 В task_avail:
@@ -93,9 +96,11 @@ function CRandomTask:check_task_props(task_id, npc)
 Блок — сразу после проверки активных заданий, до кондлиста:
 	--' Проверка по группировке нпс
 	local comm_parent = self.task_info[task_id].community_parent
-	if comm_parent and not comm_parent[npc:character_community()] then
-		self.task_info[task_id].enabled_props = false
-		return
+	if comm_parent and npc and npc.character_community then
+		if not comm_parent[npc:character_community()] then
+			self.task_info[task_id].enabled_props = false
+			return
+		end
 	end
 	
 3.Прокинуть npc в вызовах

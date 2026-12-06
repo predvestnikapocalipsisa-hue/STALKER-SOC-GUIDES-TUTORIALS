@@ -250,28 +250,19 @@ function CRandomTask:have_completed_job(actor, npc):
 
 \gamedata\config\gameplay\game_tasks_by_vendor.xml
 
-	<!-- random -->
-	<game_task id="eliminate_lager_random">
+В этом разделе
+	<game_task id="artefact">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
-			<icon>ui_iconsTotal_eliminate_lager</icon>
-			<function_complete>task_manager.task_complete</function_complete>
-			<function_fail>task_manager.task_fail</function_fail>
+			<icon>ui_iconsTotal_artefact</icon>
+<!--			<function_complete>task_manager.task_complete</function_complete>
+			<function_fail>task_manager.task_fail</function_fail>  -->
 		</objective>
 	</game_task>
-
-	<game_task id="defend_lager_random">
-		<title>title</title>
-		<objective>
-			<text>objective</text>
-			<icon>ui_iconsTotal_defend_lager</icon>
-			<function_complete>task_manager.task_complete</function_complete>
-			<function_fail>task_manager.task_fail</function_fail>
-		</objective>
-	</game_task>
-
-	<game_task id="artefact_random">
+	
+убираем комментарий
+	<game_task id="artefact">
 		<title>title</title>
 		<objective>
 			<text>objective</text>
@@ -279,37 +270,7 @@ function CRandomTask:have_completed_job(actor, npc):
 			<function_complete>task_manager.task_complete</function_complete>
 			<function_fail>task_manager.task_fail</function_fail>
 		</objective>
-	</game_task>
-
-	<game_task id="kill_stalker_random">
-		<title>title</title>
-		<objective>
-			<text>objective</text>
-			<icon>ui_iconsTotal_kill_stalker</icon>
-			<function_complete>task_manager.task_complete</function_complete>
-			<function_fail>task_manager.task_fail</function_fail>
-		</objective>
-	</game_task>
-
-	<game_task id="monster_part_random">
-		<title>title</title>
-		<objective>
-			<text>objective</text>
-			<icon>ui_iconsTotal_monster_part</icon>
-			<function_complete>task_manager.task_complete</function_complete>
-			<function_fail>task_manager.task_fail</function_fail>
-		</objective>
-	</game_task>
-
-	<game_task id="find_item_random">
-		<title>title</title>
-		<objective>
-			<text>objective</text>
-			<icon>ui_iconsTotal_find_item</icon>
-			<function_complete>task_manager.task_complete</function_complete>
-			<function_fail>task_manager.task_fail</function_fail>
-		</objective>
-	</game_task>
+	</game_task>	
 	
 
 \gamedata\config\text\rus\stable_task_manager.xml

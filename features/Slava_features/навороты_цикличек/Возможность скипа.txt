@@ -1,0 +1,104 @@
+Состояние «пропущено» (skipped) — было/стало
+
+1.в game_tasks_by_vendor.xml
+
+во все таски добавим
+
+			<function_skipped>task_manager.task_skipped</function_skipped>
+было			
+	<game_task id="find_item">
+		<objective>
+			<text>objective</text>
+			<icon>ui_iconsTotal_find_item</icon>
+			<function_complete>task_manager.task_complete</function_complete>
+			<function_fail>task_manager.task_fail</function_fail>
+		</objective>
+	</game_task>
+стало
+	<game_task id="find_item">
+		<objective>
+			<text>objective</text>
+			<icon>ui_iconsTotal_find_item</icon>
+			<function_complete>task_manager.task_complete</function_complete>
+			<function_fail>task_manager.task_fail</function_fail>
+			<function_skipped>task_manager.task_skipped</function_skipped>
+		</objective>
+	</game_task>			
+
+2.Новый метод task_skipped
+Было: метода нет.
+Стало (ставить рядом с task_fail):
+
+--' Проверяем, не пропущен ли таск
+function CRandomTask:task_skipped(p1, p2)
+	if p2 == 0 then
+		local sel_task = self.task_info[self.active_task_by_type[p1]]
+		
+		if sel_task == nil then
+			printf("!!!")
+			print_table(self.active_task_by_type)
+			printf("!!!")
+			print_table(self.task_info)
+			abort("WRONG RANDOM TASK %s %s", tostring(p1), tostring(p2))
+		end
+		--' Проверяем что жив, выдавший квест.
+		if sel_task.vendor_id or story_by_parent[sel_task.parent] then
+			local parent_obj
+			if sel_task.vendor_id then
+				parent_obj = alife():object(sel_task.vendor_id)
+			else
+				local sid = story_by_parent[sel_task.parent]
+				parent_obj = sid and alife():story_object(sid)
+			end
+			if parent_obj == nil or (parent_obj.alive ~= nil and not parent_obj:alive()) then
+				self.task_info[self.active_task_by_type[p1]].status = "skipped"
+				self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
+				return true		
+			end
+
+			if sel_task.status == "skipped" then
+				self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
+				return true
+			end
+		end
+	end
+	return false
+end
+
+3.function CRandomTask:task_fail(p1, p2): убрать проверку живости 
+вырезаем
+			local parent_obj
+			if sel_task.vendor_id then
+				parent_obj = alife():object(sel_task.vendor_id)
+			else
+				local sid = story_by_parent[sel_task.parent]
+				parent_obj = sid and alife():story_object(sid)
+			end
+			if parent_obj == nil or (parent_obj.alive ~= nil and not parent_obj:alive()) then
+				self.task_info[self.active_task_by_type[p1]].status = "skipped"
+				self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
+				return true		
+			end
+			
+			
+в function CRandomTask:task_callback(p1, p2, state)
+добавить
+	elseif state == task.skipped then
+		self.task_info[self.active_task_by_type[p1]].status = "normal"
+
+		--' восстановление других заданий данного типа
+		for k,v in pairs(self.task_info) do
+			if v.complex_type == self.task_info[self.active_task_by_type[p1]].complex_type then
+				v.enabled = true
+			end
+		end
+		self.active_task_by_type[p1] = nil
+
+в конец файла
+
+function task_skipped(p1, p2)
+	return get_random_task():task_skipped(p1, p2)
+end
+
+
+-- -*- mode: lua; coding: windows-1251-dos -*-
