@@ -162,11 +162,29 @@ https://sites.google.com/view/stsocmoding/туториалы/разное/roh-di
 			
 			<infoportion_fail>cit_fail_first_task</infoportion_fail>						// Инфо для провала
 			
+			<infoportion_set_fail>garbage_meetstalker_start</infoportion_set_fail>  		// Инфо для провала самого квеста и всех подзаданий	
+			
 			<infoportion_set_complete>garbage_meetstalker_start</infoportion_set_complete>  // Инфо для выполнения самого квеста и всех подзаданий	
+
+			
+			<infoportion_skipped>cit_skipped_first_task</infoportion_skipped>				// ОГСР Инфо для пропуска
+			
+			<infoportion_set_skipped>garbage_meetstalker_start</infoportion_set_skipped>  	// ОГСР Инфо для пропуска самого квеста и всех подзаданий	
+			
+			<function_skipped>escape_tasks.task_volk_skipped</function_skipped>				// ОГСР Функция для пропуска
+			
+			<function_call_skipped>escape_tasks.task_volk_skipped</function_call_skipped>	// ОГСР Функция которая будет выполнена после пропуска
+
+			
+			<function_call_fail>escape_tasks.task_volk_skipped</function_call_fail>			// Функция которая будет выполнена после провала
+			
+			<function_call_complete>escape_tasks.task_volk_skipped</function_call_complete>	// Функция которая будет выполнена после выполнения
 			
 			<function_complete>sak.prov_then</function_complete>							// Функция для выполнения
 			
 			<function_fail>escape_tasks.task_volk_fail</function_fail>						// Функция для провала
+			
+			
 ---------------------------------------------------------------------------------------------------			
 			
 
