@@ -1,0 +1,70 @@
+в xr_gulag.script
+
+function gulag:object_setup_online( obj_id, obj, need_setup_logic, need_setup_restrictors )
+в блок 	if self.ObjectJob[obj_id] then добавим
+    -- Включаем действие параметра при постановке на работу
+    if job.lider_spot then
+      level.map_add_object_spot( obj:id(), "green_location", "spot_"..obj:character_community() )    
+    end
+
+function gulag:clear_dead(obj_id)
+в блок 	if self.ObjectJob[obj_id] then добавим
+    -- Убираем действие параметра при смерти
+    if job.lider_spot then
+      level.map_remove_object_spot( obj_id, "green_location" )
+    end  
+
+function gulag:free_obj( obj_id )
+в блок 	if jobN then добавим
+    local job = self.Job[jobN]    
+    -- Убираем действие параметра при освобождении работы
+    if job.lider_spot then
+      level.map_remove_object_spot( obj_id, "green_location" )
+    end
+	
+в стандартном смарте выглядит так:
+    -- Волк, собственной персоной.
+    t = { section = "logic@esc_lager_volk",
+      idle = 0,
+      prior = 16, state = {0,1},
+      in_rest = "", out_rest = "esc_lager_guard_kill_zone",
+      lider_spot = true,
+      predicate = function(obj_info)
+                  return obj_info.profile_name == "esc_wolf"
+            end
+    }
+
+Для general_lager
+
+gulag_general.script в начало файлы
+
+local get_spot = function(way_name, props)
+	if not props then
+		local ptr = patrol(way_name)
+		props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+	end
+	
+	if props.spot ~= nil then
+		return "true"
+	end
+	
+	return "false"
+end
+
+добавляем в работы
+				lider_spot = get_spot(way_name)
+
+			-- добавляем должность
+			t = { section = "logic@"..way_name,
+				idle = 0,
+				prior = 7, state = {0,1,2}, squad = squad, group = groups[1],
+				position_threshold = 50,
+				in_rest = "", out_rest = "",
+				lider_spot = get_spot(way_name)
+			}
+			table.insert(sj, t)	
+			
+			
+в вейпоинт name00|spot=true			
+
+-- -*- mode: ; coding: windows-1251-dos -*-
