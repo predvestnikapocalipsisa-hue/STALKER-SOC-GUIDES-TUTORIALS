@@ -1,11 +1,12 @@
--- -*- mode: lua; coding: windows-1251-dos -*-
+Комплект мультиплатформенных модулей для S.T.A.L.K.E.R. SoC/CS/CoP
 
--- Комплект мультиплатформенных модулей для S.T.A.L.K.E.R. SoC/CS/CoP
 -- Автор: @Artos (+ по рекурсии те авторы, работы которых Artos использовал, см. readme к соотв. модулям)
 -- Доработка модулей и синхронизация их между собой: @Kirgudu
 -- Исправление найденных в некоторых модулях ошибок: @Charsi, @Kirgudu, @naxac, @dsh
 -- https://www.amk-team.ru/forum/topic/13216-sborochnyj-ceh/?do=findComment&comment=971137
 
+
+Для работы нужно:
 -- Скопировать m_netpk.script в папку скриптов установленной игры.
 -- Скопировать m_netpk.ltx в папку конфигов игры
    
@@ -546,3 +547,6 @@ function fix_dead_city_exit_to_pjd()
   sobj.angle    = vector():set( 0, 0, 0 )
 
 end
+
+
+-- -*- mode: lua; coding: windows-1251-dos -*-
