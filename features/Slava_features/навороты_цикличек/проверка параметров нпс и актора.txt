@@ -34,6 +34,12 @@ function CRandomTask:check_task_props(task_id, npc)
 
         self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)        
 
+как выглядит в лтх:
+profile_parent = stalker              ; содержит в названии stalker
+profile_parent = dolg, stalker        ; содержит в названии dolg, stalker
+
+Поля нет — ограничения нет, выдаёт кто угодно.
+
 
 Возвращение работы community
 
@@ -107,5 +113,14 @@ function CRandomTask:check_task_props(task_id, npc)
 В task_avail:
 
 	self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)	
+
+
+как выглядит в лтх:
+community_parent = stalker              ; только для «одиночки» (дефолт)
+community_parent = dolg, stalker        ; долговцам и вольным
+community_parent = ecolog             	; только экологам
+
+Поля нет — ограничения нет, выдаёт кто угодно.
+
 
 -- -*- mode: ; coding: windows-1251-dos -*-
