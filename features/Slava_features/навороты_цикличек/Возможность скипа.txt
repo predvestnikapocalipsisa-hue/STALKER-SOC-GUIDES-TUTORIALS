@@ -101,4 +101,49 @@ function task_skipped(p1, p2)
 end
 
 
+bind_stalker.script
+
+в function actor_binder:task_callback(_task, _objective, _state)
+
+добавим 
+		elseif _state == task.skipped then
+			news_manager.send_task(db.actor, "skipped", _task, _objective)
+			
+чтобы вышло так
+			
+function actor_binder:task_callback(_task, _objective, _state)
+	task_manager.task_callback(_task:get_id(), _objective:get_idx(), _state)
+	if _objective:get_idx() == 0 then
+		if _state == task.fail then
+			news_manager.send_task(db.actor, "fail", _task, _objective)
+		elseif _state == task.completed then
+			task_manager.reward_by_task(_task)
+			news_manager.send_task(db.actor, "complete", _task, _objective)
+		elseif _state == task.skipped then
+			news_manager.send_task(db.actor, "skipped", _task, _objective)
+		else
+			news_manager.send_task(db.actor, "new", _task, _objective)
+		end
+	else
+		if _task:get_objective(0):get_state() == task.in_progress then
+			news_manager.send_task(db.actor, "update", _task, _objective)
+		end
+	end
+end
+
+news_manager.script
+в 
+local action_descr_by_type = {
+	new = "general_new_task",
+	update = "general_update_task",
+	complete = "general_complete_task",
+	fail = "general_fail_task"
+}
+
+нужно добавить
+
+skipped = "general_skipped_task"
+
+
+general_skipped_task - регаем в локализации
 -- -*- mode: lua; coding: windows-1251-dos -*-

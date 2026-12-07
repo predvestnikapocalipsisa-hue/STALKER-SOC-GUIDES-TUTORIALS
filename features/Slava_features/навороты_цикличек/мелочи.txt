@@ -1,0 +1,6 @@
+баг с отображением иконки компаса в диалоге, вместо нормальной иконки таска
+было
+			local task_texture, task_rect = get_texture_info("ui_icons_task_"..self.task_info[v].type, "ui_iconsTotal_locations")
+стало
+			local task_texture, task_rect = get_texture_info("ui_iconsTotal_"..self.task_info[v].type, "ui_iconsTotal_locations")
+-- -*- mode: lua; coding: windows-1251-dos -*-

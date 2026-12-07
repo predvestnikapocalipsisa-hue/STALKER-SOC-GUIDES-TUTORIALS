@@ -678,7 +678,7 @@ function CRandomTask:action_task_show(npc, actor)
 	local list = self.task_id_by_parent[parent] or {}
 	for k,v in pairs(list) do	
 		if self:task_avail(actor, npc, nil, nil, self.task_info[v].init_phrase_id, false) then
-			local task_texture, task_rect = get_texture_info("ui_icons_task_"..self.task_info[v].type, "ui_iconsTotal_locations")
+			local task_texture, task_rect = get_texture_info("ui_iconsTotal_"..self.task_info[v].type, "ui_iconsTotal_locations")
 			db.actor:give_talk_message(game.translate_string(self.task_info[v].name), task_texture, task_rect,"iconed_trade_info")
 		end
 	end
