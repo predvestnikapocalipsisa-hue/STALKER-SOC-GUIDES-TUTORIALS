@@ -77,18 +77,16 @@ function CRandomTask:__init()
 
 		curr_task_info.name			= id
 		if self.task_ini:line_exist(id, "parent") then
-			curr_task_info.parent  = self.task_ini:r_string(id, "parent")
-			curr_task_info.load_id = curr_task_info.type .. "_" .. curr_task_info.parent
+			curr_task_info.parent       = self.task_ini:r_string(id, "parent")
+			curr_task_info.complex_type = curr_task_info.type .. "_" .. self.task_info[id].parent
 		else
 			if utils.cfg_get_bool(self.task_ini, id, "universal", nil, false, false) then
 				curr_task_info.parent = "random"
 			else
 				curr_task_info.parent = "nil"
 			end
-			curr_task_info.load_id = curr_task_info.type
+			curr_task_info.complex_type = curr_task_info.type
 		end
-
-		curr_task_info.complex_type = curr_task_info.type .. "_" .. id   -- всегда уникальный слот
 		if self.task_ini:line_exist(id, "target") then
 			curr_task_info.target		= self.task_ini:r_string(id, "target")
 		end
@@ -202,76 +200,75 @@ function CRandomTask:__init()
 end
 --' Сохранение
 function CRandomTask:save(p)
-	printf("^^^ SAVE")
-	--' Считаем количество записей
-	local i = 0
-	for k,v in pairs(self.task_info) do
-		i = i + 1
-	end
-	p:w_u8(i)
-	for k,v in pairs(self.task_info) do
-		p:w_stringZ(k) 
-		p:w_bool(v.enabled)	
-		p:w_bool(v.enabled_props)
-		p:w_stringZ(v.status)
-		p:w_u32(v.selected_target or -1)
-		p:w_u32(v.vendor_id or -1)
-		utils.w_CTime(p, v.last_task_time)
-	end
-
-	--' Та же самая процедура с активными тасками
-	i = 0
-	for k,v in pairs(self.active_task_by_type) do
-		i = i + 1
-	end
-	p:w_u8(i)
-	for k,v in pairs(self.active_task_by_type) do
-		p:w_stringZ(k) 
-		p:w_stringZ(v)
-	end
+    printf("^^^ SAVE")
+    -- Считаем количество записей
+    local i = 0
+    for k,v in pairs(self.task_info) do
+        i = i + 1
+    end
+    p:w_u16(i)  -- Было w_u8
+    for k,v in pairs(self.task_info) do
+        p:w_stringZ(k)
+        p:w_bool(v.enabled)
+        p:w_bool(v.enabled_props)
+        p:w_stringZ(v.status)
+        p:w_u32(v.selected_target or -1)
+        p:w_u32(v.vendor_id or -1)
+        utils.w_CTime(p, v.last_task_time)
+    end
+    
+    -- Активные таски теперь список
+    local count = 0
+    for complex_type, list in pairs(self.active_task_by_type) do
+        count = count + #list
+    end
+    p:w_u16(count)  -- Было w_u8
+    for complex_type, list in pairs(self.active_task_by_type) do
+        for _, name in ipairs(list) do
+            p:w_stringZ(complex_type)
+            p:w_stringZ(name)
+        end
+    end
 end
---' Загрузка
+
 function CRandomTask:load(p)
-	printf("^^^ LOAD")
-	--' Считаем количество записей
-	
-	local i = p:r_u8()
-	for k = 1,i do
-		local id = p:r_stringZ()
-		self.task_info[id].enabled = p:r_bool()
-		self.task_info[id].enabled_props = p:r_bool()
-		self.task_info[id].status = p:r_stringZ()
-
-		local selected_target = p:r_u32()
-		if selected_target ~= -1 then
-			self.task_info[id].selected_target = selected_target
-		end
-		local vendor_id = p:r_u32()
-		if vendor_id ~= -1 then
-			self.task_info[id].vendor_id = vendor_id
-		end
-		self.task_info[id].last_task_time = utils.r_CTime(p)
-		
-		if self.task_info[id].type == "defend_lager" then                                                           
-			local defend_object = alife():object(self.task_info[id].selected_target)     
-			if not defend_object then
-				defend_object = alife():actor()
+    printf("^^^ LOAD")
+    -- Считаем количество записей
+    local i = p:r_u16()  -- Было r_u8
+    for k = 1,i do
+        local id = p:r_stringZ()
+        self.task_info[id].enabled = p:r_bool()
+        self.task_info[id].enabled_props = p:r_bool()
+        self.task_info[id].status = p:r_stringZ()
+        local selected_target = p:r_u32()
+        if selected_target ~= -1 then
+            self.task_info[id].selected_target = selected_target
+        end
+        local vendor_id = p:r_u32()
+        if vendor_id ~= -1 then
+            self.task_info[id].vendor_id = vendor_id
+        end
+        self.task_info[id].last_task_time = utils.r_CTime(p)
+		local ti = self.task_info[id]
+		if ti.type == "defend_lager" and ti.selected_target then
+			local defend_object = alife():object(ti.selected_target)
+			if defend_object then
+				ti.defend_target = utils.cfg_get_number(defend_object:spawn_ini(), "random_task", "defend_target", nil, false)
 			end
-			local sm_ini = defend_object:spawn_ini()                                                                  
-			self.task_info[id].defend_target = utils.cfg_get_number(sm_ini, "random_task", "defend_target", nil, true)
-		end                                                                                                         
-
-	end
-	
-	
-	
-	
-	--' Та же самая процедура с активными тасками
-	local i = p:r_u8()	
-	for k = 1,i do
-		local id = p:r_stringZ()
-		self.active_task_by_type[id] = p:r_stringZ()	
-	end
+		end
+    end
+    
+    -- Активные таски
+    self.active_task_by_type = {}
+    local count = p:r_u16()  -- Было r_u8
+    for k = 1, count do
+        local complex_type = p:r_stringZ()
+        local name = p:r_stringZ()
+        if not self.active_task_by_type[complex_type] then
+            self.active_task_by_type[complex_type] = {}
+        end
+        table.insert(self.active_task_by_type[complex_type], name)
+    end
 end
 function CRandomTask:count_items()
     local t = {}
@@ -356,321 +353,230 @@ function CRandomTask:parent_can_task(actor, npc, p1, p2, p3)
 end
 --' Есть ли у игрока хоть одно задание от данного вендора
 function CRandomTask:active_parent_task(actor, npc)
-	local parent = self:get_parent(npc)
-	for k,v in pairs(self.active_task_by_type) do
---		printf("active_parent_task: %s", tostring(v))
---		printf("active_parent_task: parent = %s", tostring(self.task_info[v].parent))
---		printf("active_parent_task: status = %s", tostring(self.task_info[v].status))
-
-		local ti = self.task_info[v]
-		if ti.parent == parent and (ti.status == "completed" or ti.status == "selected")
-		   and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id())) then
-			return true
-		end			
-	end
-	return false
+    local parent = self:get_parent(npc)
+    for complex_type, list in pairs(self.active_task_by_type) do
+        for _, name in ipairs(list) do
+            local ti = self.task_info[name]
+            if ti and ti.parent == parent and (ti.status == "completed" or ti.status == "selected")
+            and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id())) then
+                return true
+            end
+        end
+    end
+    return false
 end
 --' Есть ли игрока завершенные задания (которые осталось только сдать)
 function CRandomTask:have_completed_job(actor, npc)
-	print_table(self.active_task_by_type)
-	local parent = self:get_parent(npc)
-	for k,v in pairs(self.active_task_by_type) do
---		printf("have_completed_job: %s", tostring(v))
---		printf("have_completed_job: parent = %s", tostring(self.task_info[v].parent))
---		printf("have_completed_job: status = %s", tostring(self.task_info[v].status))
-
-		local ti = self.task_info[v]		
-		if ti.parent == parent and ti.status == "completed"
-		   and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id()))
-		   and self:reward_items_ready(ti) then
-			return true
-		end		
-	end
-	return false
+    local parent = self:get_parent(npc)
+    for complex_type, list in pairs(self.active_task_by_type) do
+        for _, name in ipairs(list) do
+            local ti = self.task_info[name]
+            if ti and ti.parent == parent and ti.status == "completed"
+            and (ti.vendor_id == nil or (npc and ti.vendor_id == npc:id()))
+            and self:reward_items_ready(ti) then
+                return true
+            end
+        end
+    end
+    return false
 end
 --' Выдача квеста игроку
 function CRandomTask:action_give_task(actor, npc, p1, p2)
-	local task = CGameTask()
-	
-	printf("p1 = %s p2 = %s", tostring(p1), tostring(p2))
+    local task = CGameTask()
+    local task_desc = self.task_info[self.task_id_by_yes_phrase_id[p2]]
+    if npc then task_desc.vendor_id = npc:id() end
 
-	local task_desc = self.task_info[self.task_id_by_yes_phrase_id[p2]]
-	if npc then
-		task_desc.vendor_id = npc:id()
-	end	
-	task:load(task_desc.load_id)
-	task:set_title(task_desc.type)
-	task:set_id(task_desc.complex_type)
-	
-	local oo = task:get_objective(0)
-	oo:set_article_id(task_desc.description)
-	
-	local objective = SGameTaskObjective(task,1)
-	objective:set_description(task_desc.name)
-	--' Выбираем текущую цель квеста
-	if task_desc.target_objects ~= nil then
-		self.task_info[self.task_id_by_yes_phrase_id[p2]].selected_target = task_desc.target_objects[math.random(table.getn(task_desc.target_objects))]
-		printf("TARGET DEBUG INFO")
-		printf("selected = %s", tostring(self.task_info[self.task_id_by_yes_phrase_id[p2]].selected_target))
-		print_table(task_desc.target_objects)
-	end
+    task:load(task_desc.complex_type)  -- ID остаётся complex_type
+    task:set_title(task_desc.type)
 
-	if task_desc.type == "eliminate_lager" then
-		objective:set_map_hint(task_desc.text)
-		objective:set_map_location("eliminate_lager_location")
-		objective:set_object_id(task_desc.selected_target)
-	elseif task_desc.type == "defend_lager" then
-		objective:set_map_hint(task_desc.text)
-		objective:set_map_location("defend_lager_location")
-		objective:set_object_id(task_desc.selected_target)
+    local oo = task:get_objective(0)
+    oo:set_article_id(task_desc.description)
+    local objective = SGameTaskObjective(task,1)
+    objective:set_description(task_desc.name)
 
-		local defend_object = alife():object(task_desc.selected_target)
-		local sm_ini = defend_object:spawn_ini()
-		self.task_info[self.task_id_by_yes_phrase_id[p2]].defend_target = utils.cfg_get_number(sm_ini, "random_task", "defend_target", nil, true)
-	elseif task_desc.type == "kill_stalker" then
-		objective:set_map_hint(task_desc.text)
-		objective:set_map_location("kill_stalker_location")
-		objective:set_object_id(task_desc.selected_target)
-	elseif task_desc.type == "find_item" then
-		if not task_desc.items then
-			objective:set_map_hint(task_desc.text)
-			objective:set_map_location("find_item_location")
-			objective:set_object_id(task_desc.selected_target)
-		end
-	end
-	objective:add_complete_func("task_manager.task_complete")
-	task:add_objective(objective)
+    if task_desc.target_objects ~= nil then
+        task_desc.selected_target = task_desc.target_objects[math.random(table.getn(task_desc.target_objects))]
+    end
 
-	if task_desc.need_return then
-		local ret_id = task_desc.vendor_id
-		if not ret_id then
-			local sid = story_by_parent[task_desc.parent]
-			local so = sid and alife():story_object(sid)
-			ret_id = so and so.id
-		end
-		if ret_id then
-			objective = SGameTaskObjective(task,2)
-			objective:set_description(return_task_by_type[task_desc.type])
-			objective:set_map_hint(return_task_by_type[task_desc.type])
-			objective:set_map_location("blue_location")
-			objective:set_object_id(ret_id)
-			task:add_objective(objective)
-		else
-			printf("task_manager: no vendor for task %s, return objective skipped", tostring(task_desc.name))
-		end
-	end
+    if task_desc.type == "eliminate_lager" then
+        objective:set_map_hint(task_desc.text)
+        objective:set_map_location("eliminate_lager_location")
+        objective:set_object_id(task_desc.selected_target)
+    elseif task_desc.type == "defend_lager" then
+        objective:set_map_hint(task_desc.text)
+        objective:set_map_location("defend_lager_location")
+        objective:set_object_id(task_desc.selected_target)
+        local defend_object = alife():object(task_desc.selected_target)
+        local sm_ini = defend_object:spawn_ini()
+        task_desc.defend_target = utils.cfg_get_number(sm_ini, "random_task", "defend_target", nil, true)
+    elseif task_desc.type == "kill_stalker" then
+        objective:set_map_hint(task_desc.text)
+        objective:set_map_location("kill_stalker_location")
+        objective:set_object_id(task_desc.selected_target)
+    elseif task_desc.type == "find_item" then
+        if not task_desc.items then
+            objective:set_map_hint(task_desc.text)
+            objective:set_map_location("find_item_location")
+            objective:set_object_id(task_desc.selected_target)
+        end
+    end
+    objective:add_complete_func("task_manager.task_complete")
+    task:add_objective(objective)
 
-	local time = 0
-	if task_desc.time ~= nil then
-		time = task_desc.time * 1000
-	end
-	db.actor:give_task(task,time,false)
+    if task_desc.need_return then
+        local ret_id = task_desc.vendor_id
+        if not ret_id then
+            local sid = story_by_parent[task_desc.parent]
+            local so = sid and alife():story_object(sid)
+            ret_id = so and so.id
+        end
+        if ret_id then
+            objective = SGameTaskObjective(task,2)
+            objective:set_description(return_task_by_type[task_desc.type])
+            objective:set_map_hint(return_task_by_type[task_desc.type])
+            objective:set_map_location("blue_location")
+            objective:set_object_id(ret_id)
+            task:add_objective(objective)
+        end
+    end
 
-	--' дизаблим все остальные задания данного типа, так как игрок не может одновременно обладать двумя заданиями одного типа.
-	self.task_info[self.task_id_by_yes_phrase_id[p2]].status = "selected"
-	self.active_task_by_type[task_desc.complex_type] = self.task_id_by_yes_phrase_id[p2]
-	for k,v in pairs(self.task_info) do
-		if v.complex_type == task_desc.complex_type then
-			v.enabled = false
-		end
-	end
+    local time = task_desc.time and (task_desc.time * 1000) or 0
+    db.actor:give_task(task, time, false)
+
+    task_desc.status = "selected"
+    -- Добавляем в список активных квестов данного типа
+    if not self.active_task_by_type[task_desc.complex_type] then
+        self.active_task_by_type[task_desc.complex_type] = {}
+    end
+    table.insert(self.active_task_by_type[task_desc.complex_type], task_desc.name)
 end
 --' Отказ игроком от квеста
 function CRandomTask:action_refuse_task(actor, npc, p1, p2)
-	local task_desc = self.task_info[self.task_id_by_yes_phrase_id[p2]]
-
-	--' Делаем доступными все задания данного типа
-	self.task_info[self.task_id_by_yes_phrase_id[p2]].status = "refused"
-	self.task_info[self.active_task_by_type[task_desc.complex_type]].selected_target = nil
-	for k,v in pairs(self.task_info) do
-		if v.complex_type == task_desc.complex_type then
-			v.enabled = true
-		end
-	end
+    local task_desc = self.task_info[self.task_id_by_yes_phrase_id[p2]]
+    task_desc.status = "refused"
+    task_desc.selected_target = nil
+    -- список не трогаем — это сделает task_callback после task_fail
 end
 --' Проверяем, не выполнен ли таск
 function CRandomTask:task_complete(p1, p2)
-	if db.actor == nil then
-		return false
-	end
+    if db.actor == nil then return false end
+    local list = self.active_task_by_type[p1]
+    if not list then return false end
 
-	local sel_task = self.task_info[self.active_task_by_type[p1]]
-	if sel_task == nil then
-		printf("!!!")
-		print_table(self.active_task_by_type)
-		printf("!!!")
-		print_table(self.task_info)
-		abort("WRONG RANDOM TASK %s %s", tostring(p1), tostring(p2))
-	end
+    if p2 == 1 then
+        -- Ищем квест, который реально выполнен
+        for _, name in ipairs(list) do
+            local ti = self.task_info[name]
+            if not ti or ti.status ~= "selected" then goto continue end
 
-	if p2 == 0 then
-		if not sel_task.need_return and sel_task.status == "completed" then
-			self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
-			return true
-		end
-		if sel_task.status == "rewarded" then
-			self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
-			return true
-		end
-	end
+            local completed = false
+            if string.find(p1, "eliminate_lager") ~= nil then
+                local oo = alife():object(ti.selected_target)
+                if oo and oo.gulag:get_population_comed() == 0 then
+                    completed = true
+                end
+            elseif string.find(p1, "defend_lager") ~= nil then
+                if xr_gulag.getGulagState(ti.defend_target) == 0 then
+                    completed = true
+                end
+            elseif string.find(p1, "kill_stalker") ~= nil then
+                local oo = alife():object(ti.selected_target)
+                if oo and oo:alive() == false then
+                    completed = true
+                end
+            elseif string.find(p1, "artefact") ~= nil or string.find(p1, "monster_part") ~= nil then
+                if db.actor:object(ti.target) ~= nil then
+                    completed = true
+                end
+            elseif string.find(p1, "find_item") ~= nil then
+                if ti.items then
+                    if self:has_all_items(ti.items) then completed = true end
+                elseif db.actor:object(ti.target) ~= nil then
+                    completed = true
+                end
+            end
 
-	if p2 == 1 then
-		if string.find(p1, "eliminate_lager") ~= nil then
-			local oo = alife():object(sel_task.selected_target)
-			if oo and oo.gulag:get_population_comed() == 0 then
-				self.task_info[self.active_task_by_type[p1]].status = "completed"
-				return true
-			end
-		elseif string.find(p1, "defend_lager") ~= nil then
-			--' Квест выполнен потому что рейд прекратился
-			if xr_gulag.getGulagState(sel_task.defend_target) == 0 then
-				self.task_info[self.active_task_by_type[p1]].status = "completed"
-				return true
-			end
-		elseif string.find(p1, "kill_stalker") ~= nil then
-			local oo = alife():object(sel_task.selected_target)
+            if completed then
+                ti.status = "completed"
+                return true
+            end
+            ::continue::
+        end
+        return false
+    end
 
-			--' Проверка бага
-			if oo == nil then
-				printf("selected_target = %s", tostring(sel_task.selected_target))
-				abort("OBJ = nil for task %s", tostring(self.active_task_by_type[p1]))
-			elseif oo.alive == nil then	
-				printf("OBJ.ALIVE = nil for task %s", tostring(self.active_task_by_type[p1]))
-				abort("OBJ.NAME = %s", obj:name())				
-			end		
+    if p2 == 0 then
+        -- Ищем квест, который можно сдать
+        for _, name in ipairs(list) do
+            local ti = self.task_info[name]
+            if not ti then goto continue2 end
+            if ti.status == "rewarded" then
+                return true
+            end
+            if not ti.need_return and ti.status == "completed" then
+                return true
+            end
+            ::continue2::
+        end
+        return false
+    end
 
-			if oo and oo:alive() == false then
-				self.task_info[self.active_task_by_type[p1]].status = "completed"
-				return true
-			end
-		elseif string.find(p1, "artefact") ~= nil then
-			if db.actor:object(sel_task.target) ~= nil then
-				self.task_info[self.active_task_by_type[p1]].status = "completed"
-				return true
-			end
-		elseif string.find(p1, "monster_part") ~= nil then
-			if db.actor:object(sel_task.target) ~= nil then
-				self.task_info[self.active_task_by_type[p1]].status = "completed"
-				return true
-			end
-		elseif string.find(p1, "find_item") ~= nil then
-			local ok
-			if sel_task.items then
-				ok = self:has_all_items(sel_task.items)
-			else
-				ok = db.actor:object(sel_task.target) ~= nil
-			end
-			if ok then
-				self.task_info[self.active_task_by_type[p1]].status = "completed"
-				return true
-			end	
-		end
-	end
-	
-	return false
+    return false
 end
 --' Проверяем, не пропущен ли таск
 function CRandomTask:task_skipped(p1, p2)
-	if p2 == 0 then
-		local sel_task = self.task_info[self.active_task_by_type[p1]]
-		
-		if sel_task == nil then
-			printf("!!!")
-			print_table(self.active_task_by_type)
-			printf("!!!")
-			print_table(self.task_info)
-			abort("WRONG RANDOM TASK %s %s", tostring(p1), tostring(p2))
-		end
-		--' Проверяем что жив, выдавший квест.
-		if sel_task.vendor_id or story_by_parent[sel_task.parent] then
-			local parent_obj
-			if sel_task.vendor_id then
-				parent_obj = alife():object(sel_task.vendor_id)
-			else
-				local sid = story_by_parent[sel_task.parent]
-				parent_obj = sid and alife():story_object(sid)
-			end
-			if parent_obj == nil or (parent_obj.alive ~= nil and not parent_obj:alive()) then
-				self.task_info[self.active_task_by_type[p1]].status = "skipped"
-				self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
-				return true		
-			end
+    if p2 ~= 0 then return false end
+    local list = self.active_task_by_type[p1]
+    if not list then return false end
 
-			if sel_task.status == "skipped" then
-				self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
-				return true
-			end
-		end
-	end
-	return false
+    for _, name in ipairs(list) do
+        local ti = self.task_info[name]
+        if not ti then goto continue end
+        if ti.status ~= "selected" and ti.status ~= "completed" then goto continue end
+
+        if ti.vendor_id or story_by_parent[ti.parent] then
+            local parent_obj
+            if ti.vendor_id then
+                parent_obj = alife():object(ti.vendor_id)
+            else
+                local sid = story_by_parent[ti.parent]
+                parent_obj = sid and alife():story_object(sid)
+            end
+            if parent_obj == nil or (parent_obj.alive ~= nil and not parent_obj:alive()) then
+                ti.status = "skipped"
+                ti.last_task_time = game.get_game_time()
+                return true
+            end
+        end
+        ::continue::
+    end
+    return false
 end
 --' Проверяем, не профейлен ли таск
 function CRandomTask:task_fail(p1, p2)
-	if p2 == 0 then
-		local sel_task = self.task_info[self.active_task_by_type[p1]]
-		
-		if sel_task == nil then
-			printf("!!!")
-			print_table(self.active_task_by_type)
-			printf("!!!")
-			print_table(self.task_info)
-			abort("WRONG RANDOM TASK %s %s", tostring(p1), tostring(p2))
-		end
+    if p2 ~= 0 then return false end
+    local list = self.active_task_by_type[p1]
+    if not list then return false end
 
-		if sel_task.status == "refused" or sel_task.status == "failed" then
-			self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
-			return true
-		end
-		if string.find(p1, "defend_lager") ~= nil then
-			if alife():object(sel_task.selected_target).gulag:get_population_comed() == 0 then
-				self.task_info[self.active_task_by_type[p1]].status = "failed"
-				self.task_info[self.active_task_by_type[p1]].last_task_time = game.get_game_time()
-				return true
-			end
-		end
-	end
-	return false
-end
---' Обнуление переменных при завершении или провале таска
-function CRandomTask:task_callback(p1, p2, state)
-	if p2 ~= 0 then
-		return
-	end
+    for _, name in ipairs(list) do
+        local ti = self.task_info[name]
+        if not ti then goto continue end
 
-	if self.active_task_by_type[p1] == nil then
-		return
-	end
-
-	if state == task.completed then
-		self.task_info[self.active_task_by_type[p1]].status = "normal"
-		--' восстановление других заданий данного типа
-		for k,v in pairs(self.task_info) do
-			if v.complex_type == self.task_info[self.active_task_by_type[p1]].complex_type then
-				v.enabled = true
-			end
-		end
-		self.active_task_by_type[p1] = nil	
-
-	elseif state == task.fail then
-		self.task_info[self.active_task_by_type[p1]].status = "normal"
-		--' восстановление других заданий данного типа
-		for k,v in pairs(self.task_info) do
-			if v.complex_type == self.task_info[self.active_task_by_type[p1]].complex_type then
-				v.enabled = true
-			end
-		end
-		self.active_task_by_type[p1] = nil	
-		
-	elseif state == task.skipped then
-		self.task_info[self.active_task_by_type[p1]].status = "normal"
-		--' восстановление других заданий данного типа
-		for k,v in pairs(self.task_info) do
-			if v.complex_type == self.task_info[self.active_task_by_type[p1]].complex_type then
-				v.enabled = true
-			end
-		end
-		self.active_task_by_type[p1] = nil			
-	end
+        if ti.status == "refused" or ti.status == "failed" then
+            ti.last_task_time = game.get_game_time()
+            return true
+        end
+        if string.find(p1, "defend_lager") ~= nil and ti.status == "selected" then
+            local obj = alife():object(ti.selected_target)
+            if obj and obj.gulag:get_population_comed() == 0 then
+                ti.status = "failed"
+                ti.last_task_time = game.get_game_time()
+                return true
+            end
+        end
+        ::continue::
+    end
+    return false
 end
 --' Выводит список доступных квестов
 function CRandomTask:action_task_show(npc, actor)
@@ -683,53 +589,73 @@ function CRandomTask:action_task_show(npc, actor)
 		end
 	end
 end
+--' Выводит список доступных квестов
+--' Обнуление переменных при завершении, провале или пропуске таска
+function CRandomTask:task_callback(p1, p2, state)
+    if p2 ~= 0 then return end
+    local list = self.active_task_by_type[p1]
+    if not list then return end
+
+    --' Ищем квест, чей статус соответствует состоянию движкового таска
+    for i, name in ipairs(list) do
+        local ti = self.task_info[name]
+        if ti then
+            local ok = false
+            if state == task.completed then
+                ok = (ti.status == "rewarded") or (not ti.need_return and ti.status == "completed")
+            elseif state == task.fail then
+                ok = (ti.status == "failed" or ti.status == "refused")
+            elseif state == task.skipped then
+                ok = (ti.status == "skipped")
+            end
+            if ok then
+                ti.status = "normal"
+                ti.last_task_time = game.get_game_time()
+                table.remove(list, i)
+                return
+            end
+        end
+    end
+
+    --' Фолбэк: движок закрыл таск сам (истёк time из ltx), наш task_fail не вызывался,
+    --' статус остался "selected". Без этого квест мёртв навсегда: снова не выдать
+    --' (status ~= "normal"), отказаться нечего (движкового таска уже нет).
+    if state == task.fail and #list > 0 then
+        local idx = 1
+        for i, name in ipairs(list) do
+            local ti = self.task_info[name]
+            if ti and (ti.status == "selected" or ti.status == "completed") then
+                idx = i
+                break
+            end
+        end
+        local ti = self.task_info[list[idx]]
+        if ti then
+            ti.status = "normal"
+            ti.last_task_time = game.get_game_time()
+        end
+        table.remove(list, idx)
+    end
+end
 --' Проверка доступен ли текущий таск для выдачи
 function CRandomTask:task_avail(actor, npc, p1, p2, p3, calculate)
-	local task_desc = self.task_info[self.task_id_by_init_phrase_id[p3]]
-	--' Если calculate == true то нужно проверять check_task_props, инача просто вернуть значения.
-	if calculate == "reset" then		
-		self.current_parent_type_prior = {}
-		return
-	elseif calculate == true then
-		self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)
-
-		local t = task_desc.enabled and task_desc.enabled_props and task_desc.init_condition == nil
-
-		--' Устанавливать обрезания по приоритетам тут.
-		if t == true and (self.current_parent_type_prior[task_desc.complex_type] == nil or
-		   self.current_parent_type_prior[task_desc.complex_type] > task_desc.prior )
-		then
-			self.current_parent_type_prior[task_desc.complex_type] = task_desc.prior
-		end
-
-		return t
-	end
-
---'	printf("@@@prior %s -> %s [%s]", task_desc.complex_type, task_desc.prior, tostring(calculate))
---'	print_table(self.current_parent_type_prior)
-
-	if self.current_parent_type_prior[task_desc.complex_type] ~= nil and
-	   self.current_parent_type_prior[task_desc.complex_type] < task_desc.prior then
-		return false
-	end
-
---'	printf("@@@avail %s", tostring(self.task_id_by_init_phrase_id[p3]))
---'	printf("@@@enabled %s", tostring(self.task_info[self.task_id_by_init_phrase_id[p3]].enabled))
---'	printf("@@@enabled_props %s", tostring(self.task_info[self.task_id_by_init_phrase_id[p3]].enabled_props))
-	
-	return task_desc.enabled and 
-		   task_desc.enabled_props and
-		   task_desc.init_condition == nil
+    local task_desc = self.task_info[self.task_id_by_init_phrase_id[p3]]
+    if calculate == "reset" then
+        return
+    elseif calculate == true then
+        self:check_task_props(self.task_id_by_init_phrase_id[p3], npc)
+        return task_desc.enabled and task_desc.enabled_props and task_desc.init_condition == nil
+    end
+    return task_desc.enabled and task_desc.enabled_props and task_desc.init_condition == nil
 end
 --' Проверка свойств таска
 function CRandomTask:check_task_props(task_id, npc)
-
-	--' Проверка по активным заданиям данного типа у вендора.
-	if self.active_task_by_type[self.task_info[task_id].complex_type] ~= nil then
-		self.task_info[task_id].enabled_props = false
-		return
-	end
-
+    -- Блокируем повторную выдачу квеста, если он уже активен/сдан/отказан
+    if self.task_info[task_id].status ~= "normal" then
+        self.task_info[task_id].enabled_props = false
+        return
+    end	
+	
 	--' Проверка по группировке игрока
 	local comm = self.task_info[task_id].community
 	if comm and db.actor and not comm[db.actor:character_community()] then
@@ -916,7 +842,8 @@ end
 function CRandomTask:active_task(actor, npc, p1, p2, p3)
     local ti = self.task_info[self.task_id_by_init_phrase_id[p3]]
     if not ti then return false end
-    return ti.status == "selected" or ti.status == "completed"	
+    if ti.vendor_id and npc and ti.vendor_id ~= npc:id() then return false end
+    return ti.status == "selected" or ti.status == "completed"
 end
 --' Создается диалог актера, в котором будут выдаваться задания.
 function CRandomTask:init_task_dialog(dlg, parent)
@@ -950,69 +877,60 @@ function CRandomTask:init_task_dialog(dlg, parent)
 end
 --' Функция, в которой будет выдаваться вещевая награда за выполненные квесты
 function CRandomTask:task_reward(npc, actor, p1, p2)
-	local parent = self:get_parent(npc)	
-	for k,v in pairs(self.active_task_by_type) do	
-		local task_desc = self.task_info[v]
-		local right_vendor = (task_desc.vendor_id == nil) or (npc and task_desc.vendor_id == npc:id())
-		if task_desc.status == "completed" and task_desc.parent == parent and right_vendor then
-			--' Забираем у игрока квестовый предмет.
-			local can_finish = true
-			if task_desc.type == "artefact" then
-				if db.actor:object(task_desc.target) == nil then
-					can_finish = false
-				else
-					dialogs.relocate_item_section(npc, task_desc.target, "out")
-				end
-			elseif task_desc.type == "monster_part" then
-				if db.actor:object(task_desc.target) == nil then
-					can_finish = false
-				else
-					dialogs.relocate_item_section(npc, task_desc.target, "out")
-				end
-			elseif task_desc.type == "find_item" then
-				if task_desc.items then
-					if not self:has_all_items(task_desc.items) then
-						can_finish = false
-					else
-						self:take_items(task_desc.items, npc)
-					end
-				elseif db.actor:object(task_desc.target) == nil then
-					can_finish = false
-				else
-					dialogs.relocate_item_section(npc, task_desc.target, "out")
-				end
-			end
-	
-			if can_finish == true then
-				self.task_info[v].status = "rewarded"
-				
-				if task_desc.reward_money ~= nil then
-					dialogs.relocate_money(npc, task_desc.reward_money, "in")
-				end
-				
-				if task_desc.reward_item ~= nil then
-					for kk,vv in pairs(task_desc.reward_item) do
-						dialogs.relocate_item_section(npc, vv, "in")
-					end
-				end
-
-				if task_desc.reward_reputation ~= nil then
-					db.actor:change_character_reputation(db.actor:character_reputation() + task_desc.reward_reputation)
-				end
-
-				if task_desc.reward_relation ~= nil then
-					for kk,vv in pairs(task_desc.reward_relation) do
-						relation_registry.change_community_goodwill (kk, db.actor:id(), tonumber(vv))
-					end
-				end
-
-				if task_desc.reward_rank ~= nil then
-					actor_stats.add_points("quests", task_desc.name, 1, task_desc.reward_rank)
-					db.actor:set_character_rank(db.actor:character_rank() + task_desc.reward_rank)
-				end
-			end
-		end	
-	end
+    local parent = self:get_parent(npc)
+    for complex_type, list in pairs(self.active_task_by_type) do
+        for _, name in ipairs(list) do
+            local task_desc = self.task_info[name]
+            if not task_desc then goto continue end
+            local right_vendor = (task_desc.vendor_id == nil) or (npc and task_desc.vendor_id == npc:id())
+            if task_desc.status == "completed" and task_desc.parent == parent and right_vendor then
+                local can_finish = true
+                if task_desc.type == "artefact" or task_desc.type == "monster_part" then
+                    if db.actor:object(task_desc.target) == nil then
+                        can_finish = false
+                    else
+                        dialogs.relocate_item_section(npc, task_desc.target, "out")
+                    end
+                elseif task_desc.type == "find_item" then
+                    if task_desc.items then
+                        if not self:has_all_items(task_desc.items) then
+                            can_finish = false
+                        else
+                            self:take_items(task_desc.items, npc)
+                        end
+                    elseif db.actor:object(task_desc.target) == nil then
+                        can_finish = false
+                    else
+                        dialogs.relocate_item_section(npc, task_desc.target, "out")
+                    end
+                end
+                if can_finish then
+                    task_desc.status = "rewarded"
+                    if task_desc.reward_money ~= nil then
+                        dialogs.relocate_money(npc, task_desc.reward_money, "in")
+                    end
+                    if task_desc.reward_item ~= nil then
+                        for kk,vv in pairs(task_desc.reward_item) do
+                            dialogs.relocate_item_section(npc, vv, "in")
+                        end
+                    end
+                    if task_desc.reward_reputation ~= nil then
+                        db.actor:change_character_reputation(db.actor:character_reputation() + task_desc.reward_reputation)
+                    end
+                    if task_desc.reward_relation ~= nil then
+                        for kk,vv in pairs(task_desc.reward_relation) do
+                            relation_registry.change_community_goodwill(kk, db.actor:id(), tonumber(vv))
+                        end
+                    end
+                    if task_desc.reward_rank ~= nil then
+                        actor_stats.add_points("quests", task_desc.name, 1, task_desc.reward_rank)
+                        db.actor:set_character_rank(db.actor:character_rank() + task_desc.reward_rank)
+                    end
+                end
+            end
+            ::continue::
+        end
+    end
 end
 --' Функция, в которой будет выдаваться вещевая награда за выполненные сторилайновые квесты
 function CRandomTask:task_reward_storyline(task)
