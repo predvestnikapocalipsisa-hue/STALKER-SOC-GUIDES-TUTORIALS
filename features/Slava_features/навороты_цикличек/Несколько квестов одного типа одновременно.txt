@@ -1,4 +1,5 @@
-Работает пока только на ОГСР из-за метода set_id
+НЕ Работает 
+-- пока только на ОГСР из-за метода set_id
 
 Несколько квестов одного типа одновременно
 
@@ -8,13 +9,14 @@
 
 Было:
 
-if self.task_ini:line_exist(id, "parent") then
-    curr_task_info.parent       = self.task_ini:r_string(id, "parent")
-    curr_task_info.complex_type = curr_task_info.type .. "_" .. self.task_info[id].parent
-else
-    curr_task_info.parent       = "nil"
-    curr_task_info.complex_type = curr_task_info.type
-end
+		if self.task_ini:line_exist(id, "parent") then
+			curr_task_info.parent       = self.task_ini:r_string(id, "parent")
+			curr_task_info.complex_type = curr_task_info.type .. "_" .. self.task_info[id].parent
+		else
+			curr_task_info.parent       = "nil"
+			curr_task_info.complex_type = curr_task_info.type
+		end
+
 
 
 Стало:
