@@ -1,13 +1,21 @@
 думаю так самый лучший вариант, оно должно цеплять все профили включающие esc_wolf(для примера), типа даже esc_wolf_extra и тд, то есть работу сможет занять только нпс который соответствует.
 
-gulag_general.script
+в gulag_general.script
 
 добавим
 
+local collect_vip_names = function(props)
+    local names = {}
+    -- Ищем все ключи, начинающиеся с "quest"
+    for k, v in pairs(props) do
+        if type(k) == "string" and string.find(k, "^quest") then
+            table.insert(names, v)
+        end
+    end
+    return names
+end
+
 local predicate_quest = function(target)
-    -- Если target nil или пустая строка — предикат не имеет смысла, 
-    -- но чтобы не упасть, вернем функцию, которая всегда true (или false, зависит от логики).
-    -- Обычно это значит "не применять фильтр".
     if not target or target == "" then
         return function() return true end 
     end
@@ -24,7 +32,6 @@ local predicate_quest = function(target)
             end
             return false
         else
-            -- target гарантированно строка здесь
             return string.find(name, target) ~= nil
         end
     end
@@ -50,10 +57,10 @@ local get_quest = function(way_name, props)
     end
     
     return nil -- Нет квестов -> нет предиката (подходит всем)
-end 
+end
 
   
-во все работы кроме рейд делаем так:
+во все работы кроме снайпер, кемп, патруль и рейд делаем так:
 ищем подобное:
      -- добавляем должность
         t = { section = "logic@"..way_name,
@@ -74,6 +81,135 @@ end
 
 добавилась запятая и predicate = get_quest(way_name)
 
+
+Кемп и патруль прикладываю целиком
+		-- Проверяем наличие кампов.
+		local it = 1
+		while level.patrol_path_exists(gname.."_kamp_"..it) do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_kamp_"..it
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+			local base_job_count = 5
+			if wp_prop.count ~= nil then
+				base_job_count = tonumber(wp_prop.count) or 5
+			end
+			
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
+			local vip_count = #vip_names
+			
+			local remaining_slots = math.max(0, base_job_count - vip_count)
+			
+			if vip_count > 0 then
+				for idx, vip_name in ipairs(vip_names) do
+					t = { 
+						section = "logic@"..way_name,
+						idle = 0,
+						prior = 50 + idx,
+						state = {0,1,2}, squad = squad, group = groups[1],
+						position_threshold = 50,
+						in_rest = "", out_rest = "",
+						predicate = function(obj_info)     
+							local name = obj_info.profile_name or ""
+							return string.find(name, vip_name) ~= nil
+						end
+					}
+					table.insert(sj, t)
+				end
+			end		
+			
+			for i = 1, remaining_slots do
+				t = { 
+					section = "logic@"..way_name,
+					idle = 0,
+					prior = 8 - i, state = {0,1,2}, squad = squad, group = groups[1],
+					position_threshold = 50,
+					in_rest = "", out_rest = ""
+				}
+				table.insert(sj, t)
+			end
+
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."]\n"..
+							"active = kamp@"..way_name.."\n"..
+
+							"[kamp@"..way_name.."]\n"..
+							"center_point = kamp_"..it.."\n"..
+							"soundgroup = "..way_name.."\n"
+
+			ltx = ltx..job_ltx
+			it = it + 1
+		end
+		
+		-- Проверяем наличие патрулей обхода в лагере.
+		it = 1
+		while level.patrol_path_exists(gname.."_patrol_"..it.."_walk") do
+			-- Необходимо вычитать количество работ из названия точки пути.
+			local way_name = gname.."_patrol_"..it.."_walk"
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
+			local base_job_count = 3
+			if wp_prop.count ~= nil then
+				base_job_count = tonumber(wp_prop.count) or 3
+			end
+			
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
+			local vip_count = #vip_names
+			
+			local remaining_slots = math.max(0, base_job_count - vip_count)
+			
+			if vip_count > 0 then
+				for idx, vip_name in ipairs(vip_names) do
+					t = { 
+						section = "logic@"..way_name,
+						idle = math.random(60,120)*60*1000,
+						prior = 50 + idx,
+						state = {0,1,2}, squad = squad, group = groups[1],
+						position_threshold = 50,
+						in_rest = "", out_rest = "",
+						predicate = function(obj_info)     
+							local name = obj_info.profile_name or ""
+							return string.find(name, vip_name) ~= nil
+						end
+					}
+					table.insert(sj, t)
+				end
+			end			
+			
+			for i = 1, remaining_slots do
+				t = { 
+					section = "logic@"..way_name,
+					idle = math.random(60,120)*60*1000,
+					prior = 6 - i,
+					state = {0,1,2}, squad = squad, group = groups[1],
+					position_threshold = 50,
+					in_rest = "", out_rest = ""
+				}
+				table.insert(sj, t)
+			end
+
+			-- добавляем описание должности в лтх.
+			local job_ltx = "[logic@"..way_name.."]\n"..
+							"active = patrol@"..way_name.."\n"
+
+							"[patrol@"..way_name.."]\n"..
+							"meet = meet@generic_lager_patrol\n"..
+							"formation = back\n"..
+							"path_walk = patrol_"..it.."_walk\n"..
+							"on_signal = end| %=search_gulag_job%\n"
+
+			if level.patrol_path_exists(gname.."_patrol_"..it.."_look") then
+				job_ltx = job_ltx.."path_look = patrol_"..it.."_look\n"
+			end
+
+			ltx = ltx..job_ltx
+			it = it + 1
+		end		
+
 в поинте указываем профиль нпс
 name00|quest=esc_wolf
+или
+name00|quest1=esc_wolf|quest2=agr_stalker_general
 -- -*- mode: lua; coding: windows-1251-dos -*-
