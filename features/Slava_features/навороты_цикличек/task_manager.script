@@ -457,6 +457,25 @@ function CRandomTask:action_refuse_task(actor, npc, p1, p2)
     task_desc.selected_target = nil
     -- список не трогаем — это сделает task_callback после task_fail
 end
+--' Выполнена ли цель квеста (статус не меняет)
+function CRandomTask:is_goal_done(ti)
+    local t = ti.type
+    if t == "eliminate_lager" then
+        local oo = alife():object(ti.selected_target)
+        return oo ~= nil and oo.gulag:get_population_comed() == 0
+    elseif t == "defend_lager" then
+        return xr_gulag.getGulagState(ti.defend_target) == 0
+    elseif t == "kill_stalker" then
+        local oo = alife():object(ti.selected_target)
+        return oo ~= nil and oo:alive() == false
+    elseif t == "artefact" or t == "monster_part" then
+        return db.actor:object(ti.target) ~= nil
+    elseif t == "find_item" then
+        if ti.items then return self:has_all_items(ti.items) end
+        return db.actor:object(ti.target) ~= nil
+    end
+    return false
+end
 --' Проверяем, не выполнен ли таск
 function CRandomTask:task_complete(p1, p2)
     if db.actor == nil then return false end
@@ -464,59 +483,22 @@ function CRandomTask:task_complete(p1, p2)
     if not list then return false end
 
     if p2 == 1 then
-        -- Ищем квест, который реально выполнен
         for _, name in ipairs(list) do
             local ti = self.task_info[name]
-            if not ti or ti.status ~= "selected" then goto continue end
-
-            local completed = false
-            if string.find(p1, "eliminate_lager") ~= nil then
-                local oo = alife():object(ti.selected_target)
-                if oo and oo.gulag:get_population_comed() == 0 then
-                    completed = true
-                end
-            elseif string.find(p1, "defend_lager") ~= nil then
-                if xr_gulag.getGulagState(ti.defend_target) == 0 then
-                    completed = true
-                end
-            elseif string.find(p1, "kill_stalker") ~= nil then
-                local oo = alife():object(ti.selected_target)
-                if oo and oo:alive() == false then
-                    completed = true
-                end
-            elseif string.find(p1, "artefact") ~= nil or string.find(p1, "monster_part") ~= nil then
-                if db.actor:object(ti.target) ~= nil then
-                    completed = true
-                end
-            elseif string.find(p1, "find_item") ~= nil then
-                if ti.items then
-                    if self:has_all_items(ti.items) then completed = true end
-                elseif db.actor:object(ti.target) ~= nil then
-                    completed = true
-                end
-            end
-
-            if completed then
+            if ti and ti.status == "selected" and self:is_goal_done(ti) then
                 ti.status = "completed"
                 return true
             end
-            ::continue::
         end
         return false
     end
 
     if p2 == 0 then
-        -- Ищем квест, который можно сдать
         for _, name in ipairs(list) do
             local ti = self.task_info[name]
-            if not ti then goto continue2 end
-            if ti.status == "rewarded" then
+            if ti and (ti.status == "rewarded" or (not ti.need_return and ti.status == "completed")) then
                 return true
             end
-            if not ti.need_return and ti.status == "completed" then
-                return true
-            end
-            ::continue2::
         end
         return false
     end
@@ -531,16 +513,13 @@ function CRandomTask:task_skipped(p1, p2)
 
     for _, name in ipairs(list) do
         local ti = self.task_info[name]
-        if not ti then goto continue end
-        if ti.status ~= "selected" and ti.status ~= "completed" then goto continue end
-
-        if ti.vendor_id or story_by_parent[ti.parent] then
+        if ti and (ti.status == "selected" or ti.status == "completed")
+           and (ti.vendor_id or story_by_parent[ti.parent]) then
             local parent_obj
             if ti.vendor_id then
                 parent_obj = alife():object(ti.vendor_id)
             else
-                local sid = story_by_parent[ti.parent]
-                parent_obj = sid and alife():story_object(sid)
+                parent_obj = alife():story_object(story_by_parent[ti.parent])
             end
             if parent_obj == nil or (parent_obj.alive ~= nil and not parent_obj:alive()) then
                 ti.status = "skipped"
@@ -548,7 +527,6 @@ function CRandomTask:task_skipped(p1, p2)
                 return true
             end
         end
-        ::continue::
     end
     return false
 end
@@ -560,21 +538,20 @@ function CRandomTask:task_fail(p1, p2)
 
     for _, name in ipairs(list) do
         local ti = self.task_info[name]
-        if not ti then goto continue end
-
-        if ti.status == "refused" or ti.status == "failed" then
-            ti.last_task_time = game.get_game_time()
-            return true
-        end
-        if string.find(p1, "defend_lager") ~= nil and ti.status == "selected" then
-            local obj = alife():object(ti.selected_target)
-            if obj and obj.gulag:get_population_comed() == 0 then
-                ti.status = "failed"
+        if ti then
+            if ti.status == "refused" or ti.status == "failed" then
                 ti.last_task_time = game.get_game_time()
                 return true
             end
+            if ti.type == "defend_lager" and ti.status == "selected" then
+                local obj = alife():object(ti.selected_target)
+                if obj and obj.gulag:get_population_comed() == 0 then
+                    ti.status = "failed"
+                    ti.last_task_time = game.get_game_time()
+                    return true
+                end
+            end
         end
-        ::continue::
     end
     return false
 end
@@ -875,60 +852,68 @@ function CRandomTask:init_task_dialog(dlg, parent)
 
 	dlg:AddPhrase("tm_seek_job_abandon","3","1",-10000)
 end
+--' Выдача награды по одному квесту
+function CRandomTask:reward_one(task_desc, npc, parent)
+    local right_vendor = (task_desc.vendor_id == nil) or (npc and task_desc.vendor_id == npc:id())
+    if task_desc.status ~= "completed" or task_desc.parent ~= parent or not right_vendor then
+        return
+    end
+
+    local can_finish = true
+    if task_desc.type == "artefact" or task_desc.type == "monster_part" then
+        if db.actor:object(task_desc.target) == nil then
+            can_finish = false
+        else
+            dialogs.relocate_item_section(npc, task_desc.target, "out")
+        end
+    elseif task_desc.type == "find_item" then
+        if task_desc.items then
+            if not self:has_all_items(task_desc.items) then
+                can_finish = false
+            else
+                self:take_items(task_desc.items, npc)
+            end
+        elseif db.actor:object(task_desc.target) == nil then
+            can_finish = false
+        else
+            dialogs.relocate_item_section(npc, task_desc.target, "out")
+        end
+    end
+
+    if not can_finish then return end
+
+    task_desc.status = "rewarded"
+
+    if task_desc.reward_money ~= nil then
+        dialogs.relocate_money(npc, task_desc.reward_money, "in")
+    end
+    if task_desc.reward_item ~= nil then
+        for kk,vv in pairs(task_desc.reward_item) do
+            dialogs.relocate_item_section(npc, vv, "in")
+        end
+    end
+    if task_desc.reward_reputation ~= nil then
+        db.actor:change_character_reputation(db.actor:character_reputation() + task_desc.reward_reputation)
+    end
+    if task_desc.reward_relation ~= nil then
+        for kk,vv in pairs(task_desc.reward_relation) do
+            relation_registry.change_community_goodwill(kk, db.actor:id(), tonumber(vv))
+        end
+    end
+    if task_desc.reward_rank ~= nil then
+        actor_stats.add_points("quests", task_desc.name, 1, task_desc.reward_rank)
+        db.actor:set_character_rank(db.actor:character_rank() + task_desc.reward_rank)
+    end
+end
 --' Функция, в которой будет выдаваться вещевая награда за выполненные квесты
 function CRandomTask:task_reward(npc, actor, p1, p2)
     local parent = self:get_parent(npc)
-    for complex_type, list in pairs(self.active_task_by_type) do
+    for _, list in pairs(self.active_task_by_type) do
         for _, name in ipairs(list) do
-            local task_desc = self.task_info[name]
-            if not task_desc then goto continue end
-            local right_vendor = (task_desc.vendor_id == nil) or (npc and task_desc.vendor_id == npc:id())
-            if task_desc.status == "completed" and task_desc.parent == parent and right_vendor then
-                local can_finish = true
-                if task_desc.type == "artefact" or task_desc.type == "monster_part" then
-                    if db.actor:object(task_desc.target) == nil then
-                        can_finish = false
-                    else
-                        dialogs.relocate_item_section(npc, task_desc.target, "out")
-                    end
-                elseif task_desc.type == "find_item" then
-                    if task_desc.items then
-                        if not self:has_all_items(task_desc.items) then
-                            can_finish = false
-                        else
-                            self:take_items(task_desc.items, npc)
-                        end
-                    elseif db.actor:object(task_desc.target) == nil then
-                        can_finish = false
-                    else
-                        dialogs.relocate_item_section(npc, task_desc.target, "out")
-                    end
-                end
-                if can_finish then
-                    task_desc.status = "rewarded"
-                    if task_desc.reward_money ~= nil then
-                        dialogs.relocate_money(npc, task_desc.reward_money, "in")
-                    end
-                    if task_desc.reward_item ~= nil then
-                        for kk,vv in pairs(task_desc.reward_item) do
-                            dialogs.relocate_item_section(npc, vv, "in")
-                        end
-                    end
-                    if task_desc.reward_reputation ~= nil then
-                        db.actor:change_character_reputation(db.actor:character_reputation() + task_desc.reward_reputation)
-                    end
-                    if task_desc.reward_relation ~= nil then
-                        for kk,vv in pairs(task_desc.reward_relation) do
-                            relation_registry.change_community_goodwill(kk, db.actor:id(), tonumber(vv))
-                        end
-                    end
-                    if task_desc.reward_rank ~= nil then
-                        actor_stats.add_points("quests", task_desc.name, 1, task_desc.reward_rank)
-                        db.actor:set_character_rank(db.actor:character_rank() + task_desc.reward_rank)
-                    end
-                end
+            local ti = self.task_info[name]
+            if ti then
+                self:reward_one(ti, npc, parent)
             end
-            ::continue::
         end
     end
 end
