@@ -271,17 +271,43 @@ function CRandomTask:load(p)
     end
 end
 function CRandomTask:count_items()
+    local now = time_global()
+    if self._items_cache and self._items_cache_time == now then
+        return self._items_cache
+    end
+
     local t = {}
-    if not db.actor then return t end
-    db.actor:iterate_inventory(function(owner, obj)
-        if obj and obj.section then
-            local s = obj:section()
-            t[s] = (t[s] or 0) + 1
-        end
-    end)
+    if db.actor then
+        db.actor:iterate_inventory(function(owner, obj)
+            if obj and obj.section then
+                local s = obj:section()
+                t[s] = (t[s] or 0) + 1
+            end
+        end)
+    end
+
+    for _, sec in pairs(self:handed()) do
+        if t[sec] and t[sec] > 0 then t[sec] = t[sec] - 1 end
+    end
+
+    self._items_cache = t
+    self._items_cache_time = now
     return t
 end
-
+function CRandomTask:invalidate_items_cache()
+    self._items_cache = nil
+    self._items_cache_time = nil
+end
+--' Предметы, переданные в текущем кадре. Клиентский инвентарь обновляется
+--' не мгновенно, поэтому без реестра второй квест той же сдачи увидит их снова.
+function CRandomTask:handed()
+    local now = time_global()
+    if self._handed_frame ~= now then
+        self._handed = {}
+        self._handed_frame = now
+    end
+    return self._handed
+end
 function CRandomTask:has_all_items(items)
     if not items or next(items) == nil then return false end
     local have = self:count_items()
@@ -290,18 +316,19 @@ function CRandomTask:has_all_items(items)
     end
     return true
 end
-
 function CRandomTask:take_items(items, victim)
     if not items or not victim or not db.actor then return end
+    local handed = self:handed()
     local need, ids = {}, {}
     for sec, cnt in pairs(items) do need[sec] = tonumber(cnt) or 1 end
 
     db.actor:iterate_inventory(function(owner, obj)
         if obj and obj.section then
             local s = obj:section()
-            if need[s] and need[s] > 0 then
+            local id = obj:id()
+            if need[s] and need[s] > 0 and not handed[id] then
                 need[s] = need[s] - 1
-                ids[#ids+1] = { id = obj:id(), sec = s }
+                ids[#ids+1] = { id = id, sec = s }
             end
         end
     end)
@@ -311,12 +338,15 @@ function CRandomTask:take_items(items, victim)
         local item = level.object_by_id(e.id)
         if item then
             db.actor:transfer_item(item, victim)
+            handed[e.id] = e.sec
             if not notified[e.sec] then
                 notified[e.sec] = true
                 news_manager.relocate_item(db.actor, "out", e.sec)
             end
         end
     end
+
+    self:invalidate_items_cache()
 end
 function CRandomTask:reward_items_ready(ti)
     if not db.actor then return false end
@@ -467,6 +497,7 @@ function CRandomTask:is_goal_done(ti)
         return xr_gulag.getGulagState(ti.defend_target) == 0
     elseif t == "kill_stalker" then
         local oo = alife():object(ti.selected_target)
+		if oo == nil then return true end   -- цели нет = считаем убитой
         return oo ~= nil and oo:alive() == false
     elseif t == "artefact" or t == "monster_part" then
         return db.actor:object(ti.target) ~= nil
@@ -861,24 +892,30 @@ function CRandomTask:reward_one(task_desc, npc, parent)
 
     local can_finish = true
     if task_desc.type == "artefact" or task_desc.type == "monster_part" then
-        if db.actor:object(task_desc.target) == nil then
-            can_finish = false
-        else
-            dialogs.relocate_item_section(npc, task_desc.target, "out")
-        end
-    elseif task_desc.type == "find_item" then
-        if task_desc.items then
-            if not self:has_all_items(task_desc.items) then
-                can_finish = false
-            else
-                self:take_items(task_desc.items, npc)
-            end
-        elseif db.actor:object(task_desc.target) == nil then
-            can_finish = false
-        else
-            dialogs.relocate_item_section(npc, task_desc.target, "out")
-        end
-    end
+		local o = db.actor:object(task_desc.target)
+		if o == nil then
+			can_finish = false
+		else
+			self:handed()[o:id()] = o:section()
+			dialogs.relocate_item_section(npc, task_desc.target, "out")
+		end
+	elseif task_desc.type == "find_item" then
+		if task_desc.items then
+			if not self:has_all_items(task_desc.items) then
+				can_finish = false
+			else
+				self:take_items(task_desc.items, npc)
+			end
+		else
+			local o = db.actor:object(task_desc.target)
+			if o == nil then
+				can_finish = false
+			else
+				self:handed()[o:id()] = o:section()
+				dialogs.relocate_item_section(npc, task_desc.target, "out")
+			end
+		end
+	end
 
     if not can_finish then return end
 
@@ -904,6 +941,8 @@ function CRandomTask:reward_one(task_desc, npc, parent)
         actor_stats.add_points("quests", task_desc.name, 1, task_desc.reward_rank)
         db.actor:set_character_rank(db.actor:character_rank() + task_desc.reward_rank)
     end
+
+    self:invalidate_items_cache()   -- изъяли квестовое + выдали награду
 end
 --' Функция, в которой будет выдаваться вещевая награда за выполненные квесты
 function CRandomTask:task_reward(npc, actor, p1, p2)
