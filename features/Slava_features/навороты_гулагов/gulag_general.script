@@ -121,28 +121,6 @@ local create_vip_jobs = function(sj, vip_names, squad, groups, way_name)
     end
 end
 
--- Создает вакансии для конкретных профилей (высокий приоритет, строгий фильтр)
-local function add_reserved_jobs(sj, way_name, vip_names, squad, groups)
-    if #vip_names == 0 then return 0 end
-    
-    for idx, vip_name in ipairs(vip_names) do
-        local t = { 
-            section = "logic@"..way_name, -- Та же секция LTX
-            idle = 0,
-            prior = 50 + idx, state = {0,1,2}, squad = squad, group = groups[1],
-            position_threshold = 50,
-            in_rest = "", out_rest = "",
-			lider_spot = get_spot(way_name),
-            predicate = function(obj_info)     
-                local name = obj_info.profile_name or ""
-                return string.find(name, vip_name) ~= nil
-            end
-        }
-        table.insert(sj, t)			
-    end
-    return #vip_names
-end
-
 function load_job(sj, gname, type, squad, groups, st)
 	ltx = "[meet@generic_lager_guard]\n"..
 		  "meet_state		= 10|wait@wait\n"..
@@ -183,16 +161,30 @@ function load_job(sj, gname, type, squad, groups, st)
 			
 			-- Проверяем наличие крутых в лагере.			
 			local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end			
-
-		   -- 2. Резерв под квест
-			local reserved_count = add_reserved_jobs(sj, way_name, vip_names, squad, groups)
+			local vip_count = #vip_names
 			
-			-- 3. Массовка на оставшиеся слоты
-			local remaining_slots = math.max(0, base_job_count - reserved_count)
+			local remaining_slots = math.max(0, base_job_count - vip_count)
+			
+			if vip_count > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
+				
+				for idx, vip_name in ipairs(vip_names) do
+					t = { 
+						section = "logic@"..way_name,
+						idle = 0,
+						prior = 50 + idx,
+						state = {0,1,2}, squad = squad, group = groups[1],
+						position_threshold = 50,
+						in_rest = "", out_rest = "",
+						lider_spot = get_spot(way_name,wp_prop),
+						predicate = function(obj_info)     
+							local name = obj_info.profile_name or ""
+							return string.find(name, vip_name) ~= nil
+						end
+					}
+					table.insert(sj, t)
+				end
+			end		
 			
 			for i = 1, remaining_slots do
 				t = { 
@@ -241,7 +233,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
 				lider_spot = get_spot(way_name,wp_prop),
-				predicate = get_quest(way_name)
+				predicate = get_quest(way_name,wp_prop)
 			}
 			table.insert(sj, t)
 
@@ -281,7 +273,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
 				lider_spot = get_spot(way_name,wp_prop),
-				predicate = get_quest(way_name)			
+				predicate = get_quest(way_name,wp_prop)			
 			}
 			table.insert(sj, t)
 
@@ -325,7 +317,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
 				lider_spot = get_spot(way_name,wp_prop),
-				predicate = get_quest(way_name)
+				predicate = get_quest(way_name,wp_prop)
 			}
 			table.insert(sj, t)
 
@@ -361,23 +353,37 @@ function load_job(sj, gname, type, squad, groups, st)
 			
 			-- Проверяем наличие крутых в лагере.			
 			local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end
-
-			-- 2. Резерв
-			local reserved_count = add_reserved_jobs(sj, way_name, vip_names, squad, groups)
+			local vip_count = #vip_names
 			
-			-- 3. Массовка
-			local remaining_slots = math.max(0, base_job_count - reserved_count)
+			local remaining_slots = math.max(0, base_job_count - vip_count)
+			
+			if vip_count > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
+				
+				for idx, vip_name in ipairs(vip_names) do
+					t = { 
+						section = "logic@"..way_name,
+						idle = math.random(60,120)*60*1000,
+						prior = 50 + idx,
+						state = {0,1,2}, squad = squad, group = groups[1],
+						position_threshold = 50,
+						in_rest = "", out_rest = "",
+						lider_spot = get_spot(way_name,wp_prop),
+						predicate = function(obj_info)     
+							local name = obj_info.profile_name or ""
+							return string.find(name, vip_name) ~= nil
+						end
+					}
+					table.insert(sj, t)
+				end
+			end			
 			
 			for i = 1, remaining_slots do
 				t = { 
 					section = "logic@"..way_name,
 					idle = math.random(60,120)*60*1000,
 					prior = 6 - i,
-					state = {0, 1, 2}, squad = squad, group = groups[1],
+					state = {0,1,2}, squad = squad, group = groups[1],
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
 					lider_spot = get_spot(way_name,wp_prop)
@@ -427,7 +433,7 @@ function load_job(sj, gname, type, squad, groups, st)
 				position_threshold = 50,
 				in_rest = "", out_rest = "",
 				lider_spot = get_spot(way_name,wp_prop),
-				predicate = get_quest(way_name)
+				predicate = get_quest(way_name,wp_prop)
 			}
 			table.insert(sj, t)		
 
@@ -501,7 +507,7 @@ function load_job(sj, gname, type, squad, groups, st)
 					in_rest = "", out_rest = "",
 					predicate = function(obj_info)
 									-- Получаем предикат для этого поинта (список VIP имен из quest*)
-									local q_pred = get_quest(way_name, wp_prop)
+									local q_pred = get_quest(way_name,wp_prop)
 									
 									-- Если в поинте есть quest=, то q_pred не nil.
 									-- Если текущий obj_info подходит под q_pred (это VIP), то ЗАПРЕЩАЕМ ему идти в рейд.

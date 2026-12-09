@@ -107,7 +107,7 @@ end
 						section = "logic@"..way_name,
 						idle = 0,
 						prior = 50 + idx,
-						state = {0,1,2}, squad = squad, group = groups[1],
+						state = {0,1}, squad = squad, group = groups[1],
 						position_threshold = 50,
 						in_rest = "", out_rest = "",
 						predicate = function(obj_info)     
@@ -123,7 +123,7 @@ end
 				t = { 
 					section = "logic@"..way_name,
 					idle = 0,
-					prior = 8 - i, state = {0,1,2}, squad = squad, group = groups[1],
+					prior = 8 - i, state = {0,1}, squad = squad, group = groups[1],
 					position_threshold = 50,
 					in_rest = "", out_rest = ""
 				}
@@ -166,7 +166,7 @@ end
 						section = "logic@"..way_name,
 						idle = math.random(60,120)*60*1000,
 						prior = 50 + idx,
-						state = {0,1,2}, squad = squad, group = groups[1],
+						state = {0,1}, squad = squad, group = groups[1],
 						position_threshold = 50,
 						in_rest = "", out_rest = "",
 						predicate = function(obj_info)     
@@ -183,7 +183,7 @@ end
 					section = "logic@"..way_name,
 					idle = math.random(60,120)*60*1000,
 					prior = 6 - i,
-					state = {0,1,2}, squad = squad, group = groups[1],
+					state = {0,1}, squad = squad, group = groups[1],
 					position_threshold = 50,
 					in_rest = "", out_rest = ""
 				}
