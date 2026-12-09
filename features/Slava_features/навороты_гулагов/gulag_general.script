@@ -13,9 +13,6 @@ local collect_vip_names = function(props)
 end
 
 local predicate_quest = function(target)
-    -- Если target nil или пустая строка — предикат не имеет смысла, 
-    -- но чтобы не упасть, вернем функцию, которая всегда true (или false, зависит от логики).
-    -- Обычно это значит "не применять фильтр".
     if not target or target == "" then
         return function() return true end 
     end
@@ -32,7 +29,6 @@ local predicate_quest = function(target)
             end
             return false
         else
-            -- target гарантированно строка здесь
             return string.find(name, target) ~= nil
         end
     end
@@ -53,11 +49,10 @@ local get_quest = function(way_name, props)
     end
     
     if #names > 0 then
-        -- Передаем таблицу. Если она содержит только валидные строки, ошибки не будет.
         return predicate_quest(#names == 1 and names[1] or names)
     end
     
-    return nil -- Нет квестов -> нет предиката (подходит всем)
+    return nil
 end
 
 local get_trade = function(way_name, props)
@@ -80,7 +75,6 @@ local get_spot = function(way_name, props)
 		props = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
 	end
 	
-	-- Если в поинте есть spot=... , то это true. Иначе false.
 	if props.spot ~= nil then
 		return true
 	end
@@ -105,8 +99,7 @@ local get_meet = function(way_name, props)
 	return ""
 end		
 
--- Универсальная функция создания VIP-вакансий для одной точки
-function create_vip_jobs(sj, vip_names, squad, groups, way_name)
+local create_vip_jobs = function(sj, vip_names, squad, groups, way_name)
     if #vip_names == 0 then return end
     
     for idx, vip_name in ipairs(vip_names) do
@@ -126,6 +119,27 @@ function create_vip_jobs(sj, vip_names, squad, groups, way_name)
         }
         table.insert(sj, t)			
     end
+end
+
+-- Создает вакансии для конкретных профилей (высокий приоритет, строгий фильтр)
+local function add_reserved_jobs(sj, way_name, vip_names, squad, groups)
+    if #vip_names == 0 then return 0 end
+    
+    for idx, vip_name in ipairs(vip_names) do
+        local t = { 
+            section = "logic@"..way_name, -- Та же секция LTX
+            idle = 0,
+            prior = 50 + idx, state = {0,1,2}, squad = squad, group = groups[1],
+            position_threshold = 50,
+            in_rest = "", out_rest = "",
+            predicate = function(obj_info)     
+                local name = obj_info.profile_name or ""
+                return string.find(name, vip_name) ~= nil
+            end
+        }
+        table.insert(sj, t)			
+    end
+    return #vip_names
 end
 
 function load_job(sj, gname, type, squad, groups, st)
@@ -154,97 +168,6 @@ function load_job(sj, gname, type, squad, groups, st)
 	-- УНИВЕРСАЛЬНЫЙ ЛАГЕРЬ СТАЛКЕРОВ
 	if type == "general_lager" then
 	
-		-- Проверяем наличие крутых kamp в лагере.
-		it = 1
-		while level.patrol_path_exists(gname.."_kamp_"..it) do
-			local way_name = gname.."_kamp_"..it
-			local ptr = patrol(way_name)
-			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-			local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end
-			
-			it = it + 1
-		end
-
-		-- Проверяем наличие крутых sleep в лагере.
-		it = 1
-		while level.patrol_path_exists(gname.."_sleep_"..it) do
-			local way_name = gname.."_sleep_"..it
-			local ptr = patrol(way_name)
-			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-			local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end
-			
-			it = it + 1
-		end
-		
-		-- Проверяем наличие крутых walker в лагере.
-		it = 1
-		while level.patrol_path_exists(gname.."_walker_"..it.."_walk") do
-			local way_name = gname.."_walker_"..it.."_walk"
-			local ptr = patrol(way_name)
-			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-			local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end
-			
-			it = it + 1
-		end
-		
-		-- Проверяем наличие крутых walker2 в лагере.
-		it = 1
-		while level.patrol_path_exists(gname.."_walker2_"..it.."_walk") do
-			local way_name = gname.."_walker2_"..it.."_walk"
-			local ptr = patrol(way_name)
-			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-			local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end
-			
-			it = it + 1
-		end
-		
-		-- Проверяем наличие крутых patrol в лагере.
-		it = 1
-		while level.patrol_path_exists(gname.."_patrol_"..it.."_walk") do
-			-- Необходимо вычитать количество работ из названия точки пути.
-			local way_name = gname.."_patrol_"..it.."_walk"
-			local ptr = patrol(way_name)
-			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))		
-				local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end
-			
-			it = it + 1
-		end
-		
-		-- Проверяем наличие крутых guard в лагере.
-		it = 1
-		while level.patrol_path_exists(gname.."_guard_"..it.."_walk") do
-			local way_name = gname.."_guard_"..it.."_walk"
-			local ptr = patrol(way_name)
-			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-			local vip_names = collect_vip_names(wp_prop)
-
-			if #vip_names > 0 then
-				create_vip_jobs(sj, vip_names, squad, groups, way_name)
-			end
-			
-			it = it + 1
-		end
-	
 		-- Проверяем наличие кампов.
 		local it = 1
 		while level.patrol_path_exists(gname.."_kamp_"..it) do
@@ -252,20 +175,32 @@ function load_job(sj, gname, type, squad, groups, st)
 			local way_name = gname.."_kamp_"..it
 			local ptr = patrol(way_name)
 			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-			local job_count = 5
+			local base_job_count = 5
 			if wp_prop.count ~= nil then
-				job_count = wp_prop.count
+				base_job_count = tonumber(wp_prop.count) or 5
 			end
+			
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
 
-			for i = 1, job_count do
-				-- добавляем должность
-				t = { section = "logic@"..way_name,
+			if #vip_names > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
+			end			
+
+		   -- 2. Резерв под квест
+			local reserved_count = add_reserved_jobs(sj, way_name, vip_names, squad, groups)
+			
+			-- 3. Массовка на оставшиеся слоты
+			local remaining_slots = math.max(0, base_job_count - reserved_count)
+			
+			for i = 1, remaining_slots do
+				t = { 
+					section = "logic@"..way_name,
 					idle = 0,
-					prior = 8-i, state = {0,1,2}, squad = squad, group = groups[1],
+					prior = 8 - i, state = {0,1,2}, squad = squad, group = groups[1],
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
-					lider_spot = get_spot(way_name),
-					predicate = get_quest(way_name, wp_prop)
+					lider_spot = get_spot(way_name)
 				}
 				table.insert(sj, t)
 			end
@@ -288,7 +223,16 @@ function load_job(sj, gname, type, squad, groups, st)
 		while level.patrol_path_exists(gname.."_sleep_"..it) do
 			-- Необходимо вычитать количество работ из названия точки пути.
 			local way_name = gname.."_sleep_"..it
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
 
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
+
+			if #vip_names > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
+			end
+			
 			-- добавляем должность
 			t = { section = "logic@"..way_name,
 				idle = 0,
@@ -319,7 +263,16 @@ function load_job(sj, gname, type, squad, groups, st)
 		while level.patrol_path_exists(gname.."_walker_"..it.."_walk") do
 			-- Необходимо вычитать количество работ из названия точки пути.
 			local way_name = gname.."_walker_"..it.."_walk"
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
 
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
+
+			if #vip_names > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
+			end
+			
 			-- добавляем должность
 			t = { section = "logic@"..way_name,
 				idle = math.random(40,60)*60*1000, timeout = math.random(10,20)*60*1000,
@@ -354,7 +307,16 @@ function load_job(sj, gname, type, squad, groups, st)
 		while level.patrol_path_exists(gname.."_walker2_"..it.."_walk") do
 			-- Необходимо вычитать количество работ из названия точки пути.
 			local way_name = gname.."_walker2_"..it.."_walk"
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
 
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
+
+			if #vip_names > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
+			end
+			
 			-- добавляем должность
 			t = { section = "logic@"..way_name,
 				idle = 0,
@@ -391,19 +353,33 @@ function load_job(sj, gname, type, squad, groups, st)
 			local way_name = gname.."_patrol_"..it.."_walk"
 			local ptr = patrol(way_name)
 			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
-			local job_count = 3
+			local base_job_count = 3
 			if wp_prop.count ~= nil then
-				job_count = wp_prop.count
+				base_job_count = tonumber(wp_prop.count) or 3
+			end
+			
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
+
+			if #vip_names > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
 			end
 
-			for i = 1, job_count do
-				-- добавляем должность
-				t = { section = "logic@"..way_name,
+			-- 2. Резерв
+			local reserved_count = add_reserved_jobs(sj, way_name, vip_names, squad, groups)
+			
+			-- 3. Массовка
+			local remaining_slots = math.max(0, base_job_count - reserved_count)
+			
+			for i = 1, remaining_slots do
+				t = { 
+					section = "logic@"..way_name,
 					idle = math.random(60,120)*60*1000,
-					prior = 6, state = {0,1,2}, squad = squad, group = groups[1],
+					prior = 6 - i,
+					state = {0, 1}, squad = squad, group = groups[1],
 					position_threshold = 50,
 					in_rest = "", out_rest = "",
-					predicate = get_quest(way_name, wp_prop)
+					lider_spot = get_spot(way_name)
 				}
 				table.insert(sj, t)
 			end
@@ -433,7 +409,16 @@ function load_job(sj, gname, type, squad, groups, st)
 		while level.patrol_path_exists(gname.."_guard_"..it.."_walk") do
 			-- Необходимо вычитать количество работ из названия точки пути.
 			local way_name = gname.."_guard_"..it.."_walk"
+			local ptr = patrol(way_name)
+			local wp_prop = utils.parse_waypoint_data(way_name, ptr:flags(0), ptr:name(0))
 
+			-- Проверяем наличие крутых в лагере.			
+			local vip_names = collect_vip_names(wp_prop)
+
+			if #vip_names > 0 then
+				create_vip_jobs(sj, vip_names, squad, groups, way_name)
+			end
+			
 			-- добавляем должность
 			t = { section = "logic@"..way_name,
 				idle = 0,
@@ -631,42 +616,81 @@ function load_job(sj, gname, type, squad, groups, st)
 end
 
 function load_states(gname, type)
-
     if type == "general_lager" then
+        -- Возвращаем функцию-колбэк, которая будет обновлять стейт
         return function(gulag)
-            -- Проверяем бои у любого живого сталкера в лагере
-            local in_combat = false
-			for k,v in pairs(gulag.Object) do
-				if v ~= true and v:best_enemy() ~= nil then
-                    in_combat = true
-                    break
-                end
+            -- 1. Получаем флаг alarm_mode напрямую из объекта смарт-террейна
+            -- gulag.smrttrn - это ссылка на se_smart_terrain
+            local is_alarm_enabled = false
+            
+            -- Проверяем существование цепочки ссылок, чтобы не упасть
+            if gulag.smrttrn and gulag.smrttrn.gparams then
+                is_alarm_enabled = gulag.smrttrn.gparams.alarm_mode or false
             end
 
-            -- Если кто-то воюет — запускаем/продлеваем тревогу
-			if in_combat then
-				if gulag.state ~= 2 then -- Переход из 0/1 в 2
-					gulag.alarm_start = game.get_game_time()
-				end
-				return 2
-			end
-
-            -- Если тревога была активна, проверяем таймер затухания (5 минут игрового времени)
-            if gulag.state == 2 then
-                if gulag.alarm_start == nil or 
-                   game.get_game_time():diffSec(gulag.alarm_start) > 300 then
-                    -- Тревога прошла. Теперь решаем, куда вернуться: в 0 или 1.
-                    -- Используем штатную логику переключения из state 1 -> 0
+            -- Если тревога ВЫКЛЮЧЕНА — штатная логика 0/1 без State 2
+            if not is_alarm_enabled then
+                if gulag.population_comed == 0 then
+                    return 0
+                end
+                
+                if gulag.state == 0 then
+                    if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_1) ~= nil then
+                        return 1
+                    end
+                    return 0
+                elseif gulag.state == 1 then
                     if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_0) ~= nil then
                         return 0
                     end
                     return 1
-                else
-                    return 2 -- Тревога ещё держится
+                end
+                
+                return 0
+            end
+
+            -- === ЛОГИКА ТРЕВОГИ (если alarm_mode = true) ===
+
+            -- Проверяем бои у любого живого сталкера в лагере
+            local in_combat = false
+            for k,v in pairs(gulag.Object) do
+                -- v может быть true (оффлайн) или game_object
+                if v ~= true and v:alive() then
+                    local enemy = v:best_enemy()
+                    if enemy then
+                        -- Опционально: проверка дистанции
+                        -- if v:position():distance_to(enemy:position()) < 50 then
+                            in_combat = true
+                            break
+                        -- end
+                    end
                 end
             end
 
-            -- Штатная логика для states 0 и 1 (без изменений)
+            -- Если кто-то воюет — запускаем/продлеваем тревогу
+            if in_combat then
+                if gulag.state ~= 2 then
+                    gulag.alarm_start = game.get_game_time()
+                end
+                return 2
+            end
+
+            -- Если тревога была активна, проверяем таймер затухания
+            if gulag.state == 2 then
+                if gulag.alarm_start == nil or 
+                   game.get_game_time():diffSec(gulag.alarm_start) > 300 then
+                    -- Тревога прошла. Возврат к базе.
+                    if level.get_time_hours() >= 5 and level.get_time_hours() < 22 then
+                        return 0 -- День
+                    else
+                        return 1 -- Ночь
+                    end
+                else
+                    return 2 -- Тревога держится
+                end
+            end
+
+            -- Штатная логика для states 0 и 1
             if gulag.population_comed == 0 then
                 return 0
             end
