@@ -623,81 +623,16 @@ function load_job(sj, gname, type, squad, groups, st)
 end
 
 function load_states(gname, type)
-    if type == "general_lager" then
-        -- Возвращаем функцию-колбэк, которая будет обновлять стейт
-        return function(gulag)
-            -- 1. Получаем флаг alarm_mode напрямую из объекта смарт-террейна
-            -- gulag.smrttrn - это ссылка на se_smart_terrain
-            local is_alarm_enabled = false
-            
-            -- Проверяем существование цепочки ссылок, чтобы не упасть
-            if gulag.smrttrn and gulag.smrttrn.gparams then
-                is_alarm_enabled = gulag.smrttrn.gparams.alarm_mode or false
-            end
+if type == "general_lager" then
+    return function(gulag)
+        -- 1. Получаем флаг alarm_mode напрямую из объекта смарт-террейна
+        local is_alarm_enabled = false
+        if gulag.smrttrn and gulag.smrttrn.gparams then
+            is_alarm_enabled = gulag.smrttrn.gparams.alarm_mode or false
+        end
 
-            -- Если тревога ВЫКЛЮЧЕНА — штатная логика 0/1 без State 2
-            if not is_alarm_enabled then
-                if gulag.population_comed == 0 then
-                    return 0
-                end
-                
-                if gulag.state == 0 then
-                    if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_1) ~= nil then
-                        return 1
-                    end
-                    return 0
-                elseif gulag.state == 1 then
-                    if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_0) ~= nil then
-                        return 0
-                    end
-                    return 1
-                end
-                
-                return 0
-            end
-
-            -- === ЛОГИКА ТРЕВОГИ (если alarm_mode = true) ===
-
-            -- Проверяем бои у любого живого сталкера в лагере
-            local in_combat = false
-            for k,v in pairs(gulag.Object) do
-                -- v может быть true (оффлайн) или game_object
-                if v ~= true and v:alive() then
-                    local enemy = v:best_enemy()
-                    if enemy then
-                        -- Опционально: проверка дистанции
-                        -- if v:position():distance_to(enemy:position()) < 50 then
-                            in_combat = true
-                            break
-                        -- end
-                    end
-                end
-            end
-
-            -- Если кто-то воюет — запускаем/продлеваем тревогу
-            if in_combat then
-                if gulag.state ~= 2 then
-                    gulag.alarm_start = game.get_game_time()
-                end
-                return 2
-            end
-
-            -- Если тревога была активна, проверяем таймер затухания
-            if gulag.state == 2 then
-                if gulag.alarm_start == nil or 
-                   game.get_game_time():diffSec(gulag.alarm_start) > 300 then
-                    -- Тревога прошла. Возврат к базе.
-                    if level.get_time_hours() >= 5 and level.get_time_hours() < 22 then
-                        return 0 -- День
-                    else
-                        return 1 -- Ночь
-                    end
-                else
-                    return 2 -- Тревога держится
-                end
-            end
-
-            -- Штатная логика для states 0 и 1
+        -- === ЛОГИКА БЕЗ ТРЕВОГИ (alarm_mode = false) ===
+        if not is_alarm_enabled then
             if gulag.population_comed == 0 then
                 return 0
             end
@@ -713,10 +648,82 @@ function load_states(gname, type)
                 end
                 return 1
             end
-            
             return 0
         end
+
+        -- === ЛОГИКА С ТРЕВОГОЙ (alarm_mode = true) ===
+
+        -- Защита от дребезга: если состояние менялось слишком часто, игнорируем проверку боя
+        -- Это предотвращает Race Condition в C++ части движка (setup_patrol_point crash)
+        local MIN_SWITCH_INTERVAL_SEC = 60 
+        if gulag.last_state_change_time and 
+           game.get_game_time():diffSec(gulag.last_state_change_time) < MIN_SWITCH_INTERVAL_SEC then
+            return gulag.state
+        end
+
+        -- Проверяем бои у любого живого сталкера в лагере
+        local in_combat = false
+        for k,v in pairs(gulag.Object) do
+            -- v может быть true (оффлайн) или game_object
+            if v ~= true and v:alive() then
+                local enemy = v:best_enemy()
+                if enemy then
+                    -- Проверка реальной угрозы: враг должен быть близко (<40м)
+                    -- Чтобы избежать ложных тревог от NPC, которые просто видят врага на горизонте
+                    if v:position():distance_to(enemy:position()) < 40 then
+                        in_combat = true
+                        break
+                    end
+                end
+            end
+        end
+
+        local new_state = gulag.state
+
+        if in_combat then
+            new_state = 2
+        else
+            -- Если были в тревоге, проверяем таймер затухания
+            if gulag.state == 2 then
+                if gulag.alarm_start == nil or 
+                   game.get_game_time():diffSec(gulag.alarm_start) > 300 then
+                    -- Тревога прошла. Возврат к базе по времени суток
+                    if level.get_time_hours() >= 5 and level.get_time_hours() < 22 then
+                        new_state = 0 -- День
+                    else
+                        new_state = 1 -- Ночь
+                    end
+                else
+                    new_state = 2 -- Тревога держится
+                end
+            else
+                -- Штатная логика для states 0 и 1
+                if gulag.population_comed == 0 then
+                    new_state = 0
+                elseif gulag.state == 0 then
+                    if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_1) ~= nil then
+                        new_state = 1
+                    else
+                        new_state = 0
+                    end
+                elseif gulag.state == 1 then
+                    if xr_logic.pick_section_from_condlist(db.actor, gulag.smrttrn, gulag.state_switch_0) ~= nil then
+                        new_state = 0
+                    else
+                        new_state = 1
+                    end
+                end
+            end
+        end
+
+        -- Фиксируем время смены только если состояние РЕАЛЬНО изменилось
+        if new_state ~= gulag.state then
+            gulag.last_state_change_time = game.get_game_time()
+        end
+        
+        return new_state
     end
+end
 
 	if type == "general_lair" then
 		return function(gulag) 
