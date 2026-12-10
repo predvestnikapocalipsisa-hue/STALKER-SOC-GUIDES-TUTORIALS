@@ -157,6 +157,12 @@ function CRandomTask:__init()
 		curr_task_info.yes_phrase_id		= self:gen_phrase_id()
 		curr_task_info.no_phrase_id			= self:gen_phrase_id()
 
+		--' Фразы компактного диалога (ветка сдачи)
+		curr_task_info.comp_init_phrase_id	= self:gen_phrase_id()
+		curr_task_info.comp_desc_phrase_id	= self:gen_phrase_id()
+		curr_task_info.comp_yes_phrase_id	= self:gen_phrase_id()
+		curr_task_info.comp_no_phrase_id	= self:gen_phrase_id()
+
 		--' По умолчанию квест доступен для выдачи
 		curr_task_info.enabled				= true
 		--' Доступен ли квест по своим свойствам. По умолчанию всегда недоступен.
@@ -191,6 +197,11 @@ function CRandomTask:__init()
 		self.task_id_by_yes_phrase_id[tostring(v.yes_phrase_id)] = k
 		--' По id фразы выдачи квеста.
 		self.task_id_by_init_phrase_id[tostring(v.init_phrase_id)] = k
+		
+		--' Компактный диалог: ветка сдачи переиспользует active_task и action_refuse_task
+		self.task_id_by_init_phrase_id[tostring(v.comp_init_phrase_id)] = k
+		self.task_id_by_yes_phrase_id[tostring(v.comp_yes_phrase_id)] = k		
+		
 		--' По самовыдаваемости
 		if v.init_condition ~= nil then
 			table.insert(self.task_id_self_inited, k)
@@ -269,6 +280,13 @@ function CRandomTask:load(p)
         end
         table.insert(self.active_task_by_type[complex_type], name)
     end
+end
+function CRandomTask:real_npc(a, b)
+    if db.actor then
+        if a and a:id() == db.actor:id() then return b end
+        if b and b:id() == db.actor:id() then return a end
+    end
+    return a or b
 end
 function CRandomTask:count_items()
     local now = time_global()
@@ -371,6 +389,7 @@ function CRandomTask:get_parent(npc)
 end
 --' Может ли вендор выдать квест
 function CRandomTask:parent_can_task(actor, npc, p1, p2, p3)
+    npc = self:real_npc(actor, npc)
 	local parent = self:get_parent(npc)
 	local avail = false
 	self:task_avail(actor, npc, nil, nil, nil, "reset")
@@ -383,6 +402,7 @@ function CRandomTask:parent_can_task(actor, npc, p1, p2, p3)
 end
 --' Есть ли у игрока хоть одно задание от данного вендора
 function CRandomTask:active_parent_task(actor, npc)
+	npc = self:real_npc(actor, npc)
     local parent = self:get_parent(npc)
     for complex_type, list in pairs(self.active_task_by_type) do
         for _, name in ipairs(list) do
@@ -397,6 +417,7 @@ function CRandomTask:active_parent_task(actor, npc)
 end
 --' Есть ли игрока завершенные задания (которые осталось только сдать)
 function CRandomTask:have_completed_job(actor, npc)
+	npc = self:real_npc(actor, npc)
     local parent = self:get_parent(npc)
     for complex_type, list in pairs(self.active_task_by_type) do
         for _, name in ipairs(list) do
@@ -412,6 +433,7 @@ function CRandomTask:have_completed_job(actor, npc)
 end
 --' Выдача квеста игроку
 function CRandomTask:action_give_task(actor, npc, p1, p2)
+    npc = self:real_npc(actor, npc)
     local task = CGameTask()
     local task_desc = self.task_info[self.task_id_by_yes_phrase_id[p2]]
     if npc then task_desc.vendor_id = npc:id() end
@@ -848,10 +870,82 @@ function CRandomTask:actor_update()
 end
 --' Проверяется является ли текущий таск выданным игроку
 function CRandomTask:active_task(actor, npc, p1, p2, p3)
+npc = self:real_npc(actor, npc)
     local ti = self.task_info[self.task_id_by_init_phrase_id[p3]]
     if not ti then return false end
     if ti.vendor_id and npc and ti.vendor_id ~= npc:id() then return false end
     return ti.status == "selected" or ti.status == "completed"
+end
+
+function CRandomTask:init_compact_dialog(dlg, parent)
+    --' 0: НПС здоровается (авто)
+    dlg:AddPhrase("hello_dialog_2", "0", "", -10000)
+
+	--' 1: ИГРОК выбирает тему. Сначала сдача, потом работа
+	local phr = dlg:AddPhrase("tm_reward_job", "2", "0", -10000)
+	local ps = phr:GetPhraseScript()
+	ps:AddPrecondition("task_manager.has_active_vendor_task")
+
+	phr = dlg:AddPhrase("tm_seek_new_job", "1", "0", -10000)
+	ps = phr:GetPhraseScript()
+	ps:AddPrecondition("task_manager.precondition_vendor_can_task")
+
+    phr = dlg:AddPhrase("actor_break_dialog_0", "3", "0", -10000)   -- выход всегда
+    ps = phr:GetPhraseScript()
+    ps:AddAction("dialogs.break_dialog")
+	
+    --' Ветка выдачи: 2 = авто-НПС, одна пара
+    phr = dlg:AddPhrase("tm_"..parent.."_list_job", "10", "1", -10000)
+    ps = phr:GetPhraseScript()
+    ps:AddAction("task_manager.action_task_show")
+    ps:AddPrecondition("task_manager.precondition_vendor_can_task")
+
+    phr = dlg:AddPhrase("tm_"..parent.."_has_no_job", "11", "1", -10000)
+    ps = phr:GetPhraseScript()
+    ps:AddPrecondition("task_manager.precondition_vendor_cannot_task")
+
+    --' Ветка сдачи: 2 = авто-НПС, одна пара
+    phr = dlg:AddPhrase("tm_"..parent.."_job_complete", "20", "2", -10000)
+    ps = phr:GetPhraseScript()
+    ps:AddAction("task_manager.action_task_reward")
+    ps:AddPrecondition("task_manager.precondition_have_completed_job")
+
+    phr = dlg:AddPhrase("tm_"..parent.."_job_ask", "21", "2", -10000)
+    ps = phr:GetPhraseScript()
+    ps:AddPrecondition("task_manager.precondition_dont_have_completed_job")
+
+    local list = self.task_id_by_parent[parent] or {}
+    for k,v in pairs(list) do
+        local ti = self.task_info[v]
+
+        -- Выдача: имя(3) -> описание(4) -> да/нет(5)
+        phr = dlg:AddPhrase(ti.name, tostring(ti.init_phrase_id), "10", -10000)
+        ps = phr:GetPhraseScript()
+        ps:AddPrecondition("task_manager.precondition_task_avail")
+
+        dlg:AddPhrase(ti.text, tostring(ti.desc_phrase_id), tostring(ti.init_phrase_id), -10000)
+
+        phr = dlg:AddPhrase("tm_seek_job_yes", tostring(ti.yes_phrase_id), tostring(ti.desc_phrase_id), -10000)
+        ps = phr:GetPhraseScript()
+        ps:AddAction("task_manager.action_give_task")
+
+        dlg:AddPhrase("tm_seek_job_no", tostring(ti.no_phrase_id), tostring(ti.desc_phrase_id), -10000)
+
+        -- Сдача: имя(3) -> что там(4) -> отказаться/ничего(5)
+        phr = dlg:AddPhrase(ti.name, tostring(ti.comp_init_phrase_id), "21", -10000)
+        ps = phr:GetPhraseScript()
+        ps:AddPrecondition("task_manager.precondition_active_task")
+
+        dlg:AddPhrase("tm_"..parent.."_job_what", tostring(ti.comp_desc_phrase_id), tostring(ti.comp_init_phrase_id), -10000)
+
+        phr = dlg:AddPhrase("tm_job_refuse", tostring(ti.comp_yes_phrase_id), tostring(ti.comp_desc_phrase_id), -10000)
+        ps = phr:GetPhraseScript()
+        ps:AddAction("task_manager.action_refuse_task")
+
+        dlg:AddPhrase("tm_job_nothing", tostring(ti.comp_no_phrase_id), tostring(ti.comp_desc_phrase_id), -10000)
+    end
+
+    dlg:AddPhrase("tm_seek_job_abandon", "4", "10", -10000)
 end
 --' Создается диалог актера, в котором будут выдаваться задания.
 function CRandomTask:init_task_dialog(dlg, parent)
@@ -946,6 +1040,7 @@ function CRandomTask:reward_one(task_desc, npc, parent)
 end
 --' Функция, в которой будет выдаваться вещевая награда за выполненные квесты
 function CRandomTask:task_reward(npc, actor, p1, p2)
+    npc = self:real_npc(npc, actor)
     local parent = self:get_parent(npc)
     for _, list in pairs(self.active_task_by_type) do
         for _, name in ipairs(list) do
@@ -1104,7 +1199,9 @@ function get_random_task()
 	return random_task
 end
 
-
+function init_random_compact_dialog(dlg)
+    get_random_task():init_compact_dialog(dlg, "random")
+end
 function init_trader_task_dialog(dlg)
 	get_random_task():init_task_dialog(dlg, "trader")
 end
