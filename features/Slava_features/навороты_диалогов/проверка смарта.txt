@@ -1,0 +1,47 @@
+dialog_manager.ltx
+в фразе
+smart_terrain = esc2_most
+
+поддерживается несколько смартов через запятую
+
+dialog_manager.script
+
+ищем:
+		if phrase_ini:line_exist(id, "smart_terrain") then
+			tt.smart_terrain = phrase_ini:r_string(id, "smart_terrain")
+		end		
+меняем на:
+		if phrase_ini:line_exist(id, "smart_terrain") then
+			tt.smart_terrain = se_respawn.parse_names(phrase_ini:r_string(id, "smart_terrain"))
+		end		
+
+ищем:
+	if tbl.smart_terrain ~= nil then
+		if tbl.smart_terrain ~= xr_gulag.isUnderFraction(npc) then return false,0 end
+		property_num = property_num + 1		
+	end		
+меняем на:
+	if tbl.smart_terrain ~= nil then
+		local sobj = alife():object(npc:id())
+		local strn_id = sobj and sobj:smart_terrain_id()
+		local sname
+		if strn_id and strn_id ~= 65535 then
+			local strn = alife():object(strn_id)
+			sname = strn and strn:name()
+		end
+		local ok = false
+		if sname then
+			for _, mask in ipairs(tbl.smart_terrain) do
+				if mask ~= "" and string.find(sname, mask, 1, true) then
+					ok = true
+					break
+				end
+			end
+		end
+		if not ok then
+			return false,0
+		end
+		property_num = property_num + 1		
+	end
+
+-- -*- mode: lua; coding: windows-1251-dos -*-
