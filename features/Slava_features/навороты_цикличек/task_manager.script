@@ -890,9 +890,9 @@ function CRandomTask:init_compact_dialog(dlg, parent)
 	ps = phr:GetPhraseScript()
 	ps:AddPrecondition("task_manager.precondition_vendor_can_task")
 
-    phr = dlg:AddPhrase("actor_break_dialog_0", "3", "0", -10000)   -- выход всегда
-    ps = phr:GetPhraseScript()
-    ps:AddAction("dialogs.break_dialog")
+    phr = dlg:AddPhrase("dm_general_trade_info_nothing", "3", "0", -10000)   -- выход всегда
+    -- ps = phr:GetPhraseScript()
+    -- ps:AddAction("dialogs.break_dialog")
 	
     --' Ветка выдачи: 2 = авто-НПС, одна пара
     phr = dlg:AddPhrase("tm_"..parent.."_list_job", "10", "1", -10000)
